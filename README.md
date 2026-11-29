@@ -1,0 +1,2 @@
+# Trade-Journal
+Trading Journal
