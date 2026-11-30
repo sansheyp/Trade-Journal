@@ -58,15 +58,18 @@ nav button.on{color:var(--gold2);box-shadow:inset 0 3px 0 var(--gold)}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.cfs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .br{display:grid;grid-template-columns:50px 1fr 74px;gap:8px;align-items:center;margin:8px 0;font-size:13px}.br i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,var(--gold) var(--w),#2a2a2d var(--w))}.br em{font-style:normal;color:var(--mut);text-align:right;font-size:12px}
 .card .row{margin:7px 0}
+.chip.neg.on{background:var(--loss);border-color:var(--loss);color:#fff}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid var(--line)}
+.foot .del{padding:10px 6px}
 :focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 </style></head>
 <body>
 <main id="app"></main>
 <nav><button data-t="dash">Dashboard</button><button data-t="cal">Calendar</button><button data-t="log">Log trade</button><button data-t="list">Trades</button></nav>
 <script>
-const VER='v2.2';let editId=null;const CF=['Value area','VWAP','High volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
+const VER='v2.3';let editId=null;const CF=['Value area','VWAP','High volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
 const SB_URL='https://pwxdnpgujdbncmctycen.supabase.co',SB_KEY='sb_publishable_7-7txT0RpTnpHiDaE2qLfg_pnskwyhP';const INST=['Gold','Nasdaq','ES'],SESS=['Asia','London','NY'];
-let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia'},msg='';
+let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='';
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
@@ -173,6 +176,7 @@ function logv(){
   const e=editId?trades.find(x=>x.id===editId):null;
   cf=e?(e.conf||[]).slice():[];
   if(e){if(INST.includes(e.inst))st.inst=e.inst;st.dir=e.dir||'Long';st.sess=e.sess||'Asia'}else st.sess='Asia';
+  st.res=e&&e.pnl<0?'loss':'win';
   const lt=x=>new Date(x-new Date(x).getTimezoneOffset()*6e4).toISOString().slice(0,16),g0=gradeOf(cf.length);
   const ch=(k,arr)=>`<div class="seg" data-k="${k}">${arr.map(v=>`<button type="button" class="chip ${st[k]===v?'on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
   const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
@@ -184,7 +188,7 @@ function logv(){
   <label>Entry time</label><input id="ts" type="datetime-local" value="${e?lt(e.ts):now}">
   <div class="two"><div><label>Held (minutes)</label><input id="dur" type="number" inputmode="decimal" min="0" value="${e&&e.dur!=null?e.dur:''}"></div>
   <div><label>Risk ($)</label><input id="risk" type="number" inputmode="decimal" min="0" value="${e&&e.risk?e.risk:''}"></div></div>
-  <label>Result ($, use a minus for a loss)</label><input id="pnl" type="number" inputmode="decimal" step="any" value="${e?e.pnl:''}">
+  <label>Result ($): pick Win or Loss, then type the amount</label><div class="seg" data-k="res"><button type="button" class="chip ${st.res==='win'?'on':''}" data-v="win">Win</button><button type="button" class="chip neg ${st.res==='loss'?'on':''}" data-v="loss">Loss</button></div><input id="pnl" type="number" inputmode="decimal" step="any" value="${e?Math.abs(e.pnl):''}">
   <div class="prev" id="prev"></div>
   <label>Notes</label><textarea id="notes" rows="3">${e?esc(e.notes||''):''}</textarea>
   <label>Screenshots (optional, pick several)</label><input id="files" type="file" accept="image/*" multiple>
@@ -208,7 +212,7 @@ function list(){
     return `<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div>
     <small>${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${esc(t.sess||'')}${t.dur!=null?' · '+t.dur+' min':''}${t.risk?' · risk $'+t.risk:''}${t.conf&&t.conf.length?' · '+esc(t.conf.join(', ')):''}</small>
     ${t.notes?`<div>${esc(t.notes)}</div>`:''}${shotBtn(t)}
-    <button class="lnk" data-e="${esc(t.id)}">Edit</button> <button class="del" data-id="${esc(t.id)}">Delete</button></div>`}).join('')+
+    <div class="foot"><button class="lnk" data-e="${esc(t.id)}">Edit</button><button class="del" data-id="${esc(t.id)}">Delete</button></div></div>`}).join('')+
     tools();
 }
 function render(keep){
@@ -218,8 +222,9 @@ function render(keep){
   if(!keep)window.scrollTo(0,0);
   if(user&&tab==='log'&&$('#pnl'))prev();
 }
+const sgn=()=>{const x=parseFloat($('#pnl').value);return isNaN(x)?NaN:(x<0?x:(st.res==='loss'?-x:x))};
 function prev(){
-  const p=parseFloat($('#pnl').value),r=parseFloat($('#risk').value),o=$('#prev');
+  const p=sgn(),r=parseFloat($('#risk').value),o=$('#prev');
   if(isNaN(p)){o.textContent='';return}
   o.className='prev '+cls(p);
   o.textContent=(p>0?'Win':p<0?'Loss':'Break even')+(r>0?' · '+(p/r).toFixed(2)+'R':'');
@@ -253,7 +258,7 @@ async function insertRows(a){
 }
 function shrink(f){return new Promise((res,rej)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('Image failed')),'image/jpeg',.6)};i.onerror=()=>rej(new Error('Could not read that image'));i.src=u})}
 async function save(){
-  const p=parseFloat($('#pnl').value),o=$('#prev'),e=editId?trades.find(x=>x.id===editId):null;
+  const p=sgn(),o=$('#prev'),e=editId?trades.find(x=>x.id===editId):null;
   if(isNaN(p)){o.className='prev l';o.textContent='Enter the result in dollars before saving.';return}
   const r=parseFloat($('#risk').value),dur=parseFloat($('#dur').value),ts=new Date($('#ts').value).getTime()||Date.now(),id=e?e.id:uid();
   const t={id,ts,inst:$('#other').value.trim()||st.inst,dir:st.dir,sess:st.sess,pnl:p,notes:$('#notes').value.trim(),shots:e?(e.shots||[]).slice():[],conf:cf.slice(),grade:gradeOf(cf.length)||null,demo:e?!!e.demo:false};
@@ -322,7 +327,7 @@ document.addEventListener('click',e=>{
   else if(b.dataset.m){mode=b.dataset.m;render(1)}
   else if(b.dataset.c!==undefined){const n=+b.dataset.c;if(n===0){const d=new Date();cal={y:d.getFullYear(),m:d.getMonth()}}else{const d=new Date(cal.y,cal.m+n,1);cal={y:d.getFullYear(),m:d.getMonth()}}selDay='';render(1)}
   else if(b.dataset.d){selDay=selDay===b.dataset.d?'':b.dataset.d;render(1)}
-  else if(b.dataset.v){const k=b.parentElement.dataset.k;st[k]=b.dataset.v;b.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(k==='inst')$('#other').value=''}
+  else if(b.dataset.v){const k=b.parentElement.dataset.k;st[k]=b.dataset.v;b.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(k==='inst')$('#other').value='';if(k==='res')prev()}
   else if(b.dataset.cf){const c=b.dataset.cf,i=cf.indexOf(c);if(i<0)cf.push(c);else cf.splice(i,1);b.classList.toggle('on');const g=gradeOf(cf.length);$('#gr').textContent=g?'Grade '+g+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}
   else if(b.dataset.e){editId=b.dataset.e;tab='log';msg='';render()}
   else if(b.id==='cancel'){editId=null;tab='list';render()}
@@ -337,7 +342,7 @@ document.addEventListener('click',e=>{
   else if(b.id==='demo')loadDemo();
   else if(b.id==='undemo')clearDemo();
   else if(b.classList.contains('del')){
-    if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to delete';return}
+    if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to delete';setTimeout(()=>{if(b.isConnected&&b.classList.contains('arm')){b.classList.remove('arm');b.textContent='Delete'}},4000);return}
     const id=b.dataset.id;
     delTrade(id);
   }
