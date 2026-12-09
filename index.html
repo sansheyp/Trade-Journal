@@ -35,7 +35,7 @@ input,textarea{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 .btn.ghost{background:none;color:var(--ink);border:1px solid var(--line);margin-top:8px;font-weight:500}
 .prev{margin-top:12px;font-weight:600;min-height:22px}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0e0e10ee;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-nav button{flex:1;padding:15px 0;border:0;background:none;color:var(--mut);font:600 13px "Bricolage Grotesque",sans-serif;cursor:pointer}
+nav button{flex:1;padding:15px 0;border:0;background:none;color:var(--mut);font:600 12px "Bricolage Grotesque",sans-serif;cursor:pointer}
 nav button.on{color:var(--gold2);box-shadow:inset 0 3px 0 var(--gold)}
 .t small{color:var(--mut)}.t a{color:var(--gold2)}
 .del{border:0;background:none;color:var(--mut);font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
@@ -61,13 +61,15 @@ nav button.on{color:var(--gold2);box-shadow:inset 0 3px 0 var(--gold)}
 .chip.neg.on{background:var(--loss);border-color:var(--loss);color:#fff}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px solid var(--line)}
 .foot .del{padding:10px 6px}
+input[type=checkbox]{width:auto;margin-right:8px}.chk{display:flex;align-items:center;font-size:14px;color:var(--ink);margin-top:12px}
+select{width:100%;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
 :focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
 </style></head>
 <body>
 <main id="app"></main>
-<nav><button data-t="dash">Dash</button><button data-t="cal">Calendar</button><button data-t="log">Log</button><button data-t="list">Trades</button><button data-t="news">News</button></nav>
+<nav><button data-t="dash">Dash</button><button data-t="cal">Calendar</button><button data-t="log">Log</button><button data-t="list">Trades</button><button data-t="news">News</button><button data-t="sim">Sim</button></nav>
 <script>
-const VER='v2.4';let news={ev:[],at:0,err:''};let editId=null;const CF=['Value area','VWAP','High volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
+const VER='v2.6';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,trades:500,target:6,dd:4,trail:1,win:1,loss:2},simRes=null;let rules={asia:false,limit:0};let news={ev:[],at:0,err:''};let editId=null;const CF=['Value area','VWAP','High volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
 const SB_URL='https://pwxdnpgujdbncmctycen.supabase.co',SB_KEY='sb_publishable_7-7txT0RpTnpHiDaE2qLfg_pnskwyhP';const INST=['Gold','Nasdaq','ES'],SESS=['Asia','London','NY'];
 let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='';
 const $=s=>document.querySelector(s),app=$('#app');
@@ -120,12 +122,13 @@ function adv(a){
 }
 function extra(){
   const a=trades,x=adv(a),abs=v=>mode==='r'?Math.abs(v).toFixed(2)+'R':'$'+Math.abs(v).toFixed(0);
+  const sa=f=>{const q=a.filter(f).filter(t=>t.stop);return q.length?(q.reduce((s,t)=>s+t.stop,0)/q.length).toFixed(1):'–'};
   const kv=(l,v)=>`<div class="row"><span class="lbl">${l}</span><b>${v}</b></div>`;
   const gr=['A','B','C','D'].map(g=>{const q=a.filter(t=>t.grade===g),s=stats(q);return `<div class="tile"><b>${q.length?s.wr.toFixed(0)+'%':'–'}</b><span>Grade ${g} · ${q.length}</span><span>${q.length?s.ar.toFixed(2)+'R avg':''}</span></div>`}).join('');
   const cfr=CF.map(c=>{const q=a.filter(t=>(t.conf||[]).includes(c)),s=stats(q);return kv(esc(c),q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('');
   return `<h2>By grade</h2><div class="grid4">${gr}</div>
   <div class="card" style="margin-top:12px"><div class="row"><b>Confluences</b><span class="lbl">win % · trades · avg R</span></div>${cfr}</div>
-  <h2>Stats</h2><div class="card">${kv('Expectancy per trade',fmt(x.exp))}${kv('Max drawdown',abs(x.dd))}${kv('Average win',fmt(x.aw))}${kv('Average loss',fmt(x.al))}${kv('Longest win streak',x.ws)}${kv('Longest loss streak',x.ls)}${kv('Avg hold, winners / losers',x.hw+' / '+x.hl)}</div>
+  <h2>Stats</h2><div class="card">${kv('Expectancy per trade',fmt(x.exp))}${kv('Max drawdown',abs(x.dd))}${kv('Average win',fmt(x.aw))}${kv('Average loss',fmt(x.al))}${kv('Longest win streak',x.ws)}${kv('Longest loss streak',x.ls)}${kv('Avg hold, winners / losers',x.hw+' / '+x.hl)}${kv('Avg stop (points), winners / losers',sa(t=>t.pnl>0)+' / '+sa(t=>t.pnl<0))}</div>
   <h2>By weekday</h2><div class="card">${bars(a,t=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(t.ts).getDay()],['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])}</div>
   <h2>By entry time</h2><div class="card">${bars(a,t=>p2(Math.floor(new Date(t.ts).getHours()/3)*3)+':00')}</div>`;
 }
@@ -136,7 +139,7 @@ function dash(){
   <div class="hero ${cls(s.tot)}">${fmt(s.tot)}</div>
   <p class="sub">${s.n} trades · total ${mode==='r'?'R':'P&amp;L'}</p>
   <div class="seg"><button class="chip ${mode=='usd'?'on':''}" data-m="usd">Dollars</button><button class="chip ${mode=='r'?'on':''}" data-m="r">R-multiple</button></div>
-  <div class="top"><div class="card" style="margin:0;text-align:center"><span class="lbl">Win rate</span>${gauge(s.wr)}</div>
+  ${todayCard()}<div class="top" style="margin-top:12px"><div class="card" style="margin:0;text-align:center"><span class="lbl">Win rate</span>${gauge(s.wr)}</div>
   <div class="col"><div class="tile"><b>${s.pf===Infinity?'∞':s.pf.toFixed(2)}</b><span>Profit factor</span></div><div class="tile"><b>${s.ar.toFixed(2)}R</b><span>Average R</span></div></div></div>
   <div class="card" style="margin-top:12px"><div class="row"><b>Equity</b><span class="lbl">all instruments</span></div>${chart(trades,160)}</div>
   <div class="card"><div class="row"><b>Last 14 trades</b><span class="lbl">gold wins, red losses</span></div>${pills(trades)}</div>
@@ -203,15 +206,116 @@ function newsv(){
   <p class="lbl">Times are in your phone's timezone${news.at?' · updated '+ft(news.at):''}. Source: Forex Factory's public weekly feed, which only covers the current week.</p>
   ${h||(!news.err&&news.at?'<div class="empty">No red-folder USD events this week.</div>':'')}`;
 }
+const hm=(ms,tz)=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(ms));return (+p.find(x=>x.type==='hour').value%24)*60+ +p.find(x=>x.type==='minute').value};
+const sessOf=ms=>{const n=hm(ms,'America/New_York'),l=hm(ms,'Europe/London');return n>=510&&n<960?'NY':(l>=480&&l<990?'London':'Asia')};
+const tday=ts=>dk(ts-9*36e5);
+function rulesInit(){try{const r=JSON.parse(localStorage.getItem('tjrules')||'null');if(r)rules={asia:!!r.asia,limit:+r.limit||0}}catch(e){}}
+function rulesCard(){return `<div class="card" style="margin-top:12px"><b>My rules</b><label>Daily loss limit ($, optional)</label><input id="rlim" type="number" inputmode="decimal" min="0" value="${rules.limit||''}"><label class="chk"><input id="rasia" type="checkbox" ${rules.asia?'checked':''}>Warn me before logging outside Asia after a green Asia session</label><p class="lbl" style="margin:8px 0 0">A trading day runs from 9am to 9am Melbourne time. These are prompts only. You can still save the trade.</p></div>`}
+function warnFor(sess){
+  const k=tday(Date.now()),td=trades.filter(t=>tday(t.ts)===k),tot=td.reduce((x,t)=>x+t.pnl,0),as=td.filter(t=>t.sess==='Asia'),av=as.reduce((x,t)=>x+t.pnl,0),w=[];
+  if(rules.limit>0&&tot<=-rules.limit)w.push('Daily loss limit reached: '+money(tot)+' today.');
+  if(rules.asia&&sess!=='Asia'&&as.length&&av>0)w.push('Asia is '+money(av)+' today. Your rule says stop here.');
+  return w.join(' ');
+}
+function showWarn(){const w=warnFor(st.sess),o=document.getElementById('warn');if(o){o.textContent=w;o.hidden=!w}}
+function todayCard(){
+  const k=tday(Date.now()),td=trades.filter(t=>tday(t.ts)===k);
+  const tile=x=>{const a=td.filter(t=>t.sess===x),v=a.reduce((s,t)=>s+val(t),0);return `<div class="tile"><b style="color:${v<0?'var(--loss)':'var(--gold2)'}">${a.length?fmt(v):'–'}</b><span>${x} today · ${a.length}</span></div>`};
+  return `<h2>Today</h2><div class="grid3">${SESS.map(tile).join('')}</div>`;
+}
+const COLS=['#d9a441','#f3cf84','#b0844a','#8fb7a8','#c47a5a','#9aa0ff','#d98aa0','#7fb069'];
+function simInit(){try{const c=JSON.parse(localStorage.getItem('tjsim')||'null');if(c)simCfg={...simCfg,...c}}catch(e){}}
+function simGet(){
+  const g=id=>parseFloat($('#s_'+id).value);
+  const c={wr:g('wr'),rr:g('rr'),risk:g('risk'),start:g('start'),n:Math.max(1,Math.min(20,Math.round(g('n')))),trades:Math.max(1,Math.min(5000,Math.round(g('trades')))),target:g('target'),dd:g('dd'),trail:$('#s_trail').value==='1'?1:0,win:g('win'),loss:g('loss')};
+  for(const k in c)if(isNaN(c[k]))return null;
+  if(c.wr<0||c.wr>100||c.rr<=0||c.risk<=0||c.start<=0||c.target<=0||c.dd<=0||c.win<=0||c.loss<=0)return null;
+  simCfg=c;try{localStorage.setItem('tjsim',JSON.stringify(c))}catch(e){}
+  return c;
+}
+function sim(c,rot,keep){
+  const A=[];for(let i=0;i<c.n;i++)A.push({b:c.start,pk:c.start,st:'active',tr:0,h:[c.start]});
+  const rd=c.start*c.risk/100,tg=c.start*(1+c.target/100),dl=c.start*c.dd/100,p=c.wr/100,total=[c.start*c.n];
+  const nxt=f=>{for(let k=1;k<=c.n;k++){const j=(f+k)%c.n;if(A[j].st==='active')return j}return -1};
+  let cur=0,stint=0;
+  for(let t=0;t<c.trades;t++){
+    const a=A[cur],r=Math.random()<p?c.rr:-1;
+    a.b+=r*rd;a.tr++;if(a.b>a.pk)a.pk=a.b;stint+=r;
+    if(a.b>=tg)a.st='passed';else if((c.trail?a.pk-a.b:c.start-a.b)>=dl)a.st='blown';
+    if(keep){let sm=0;A.forEach(x=>{x.h.push(x.b);sm+=x.b});total.push(sm)}
+    if(a.st!=='active'){cur=nxt(cur);stint=0;if(cur<0)break;continue}
+    if(rot&&(stint>=c.win||stint<=-c.loss)){const j=nxt(cur);if(j>=0)cur=j;stint=0}
+  }
+  return{A,total,pnl:A.reduce((x,a)=>x+a.b,0)-c.start*c.n};
+}
+function mc(c,rot,N){
+  const pn=[];let ps=0,bl=0,any=0,pos=0,used=0;
+  for(let i=0;i<N;i++){const r=sim(c,rot,false),p=r.A.filter(x=>x.st==='passed').length;pn.push(r.pnl);ps+=p;bl+=r.A.filter(x=>x.st==='blown').length;if(p)any++;if(r.pnl>0)pos++;used+=r.A.reduce((x,a)=>x+a.tr,0)}
+  const avg=pn.reduce((x,y)=>x+y,0)/N,sd=Math.sqrt(pn.reduce((x,y)=>x+(y-avg)*(y-avg),0)/N);pn.sort((x,y)=>x-y);
+  return{avg,sd,med:pn[N>>1],ps:ps/N,bl:bl/N,any:any/N*100,pos:pos/N*100,used:used/N};
+}
+function lines(ss,cols,h){
+  const W=320,L=Math.max(...ss.map(x=>x.length));let mn=Infinity,mx=-Infinity;
+  ss.forEach(x=>x.forEach(v=>{if(v<mn)mn=v;if(v>mx)mx=v}));const rg=(mx-mn)||1;
+  return `<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" style="height:${h}px" role="img" aria-label="Balance chart">`+ss.map((x,k)=>`<path d="${x.map((v,i)=>(i?'L':'M')+(i/(L-1||1)*W).toFixed(1)+' '+(h-6-(v-mn)/rg*(h-12)).toFixed(1)).join('')}" fill="none" stroke="${cols[k%cols.length]}" stroke-width="${ss.length===1?2.5:1.5}" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`).join('')+'</svg>';
+}
+function simAct(a){
+  const c=simGet();
+  if(a==='fill'){
+    const w=trades.filter(t=>t.r>0),l=trades.filter(t=>t.r<0);
+    if(!w.length||!l.length){msg='Log at least one winning and one losing trade with a risk amount first.';render(1);return}
+    const base=c||simCfg,aw=w.reduce((x,t)=>x+t.r,0)/w.length,al=Math.abs(l.reduce((x,t)=>x+t.r,0)/l.length);
+    simCfg={...base,wr:+(stats(trades).wr.toFixed(1)),rr:+(aw/al).toFixed(2)};
+    try{localStorage.setItem('tjsim',JSON.stringify(simCfg))}catch(e){}
+    msg='Filled from your journal: '+simCfg.wr+'% win rate, '+simCfg.rr+'R per win.';simRes=null;render(1);return;
+  }
+  if(!c){msg='Fill every box with a valid positive number first.';render(1);return}
+  msg='';
+  simRes=a==='one'?{cfg:c,one:sim(c,true,true)}:{cfg:c,mc:{N:500,rot:mc(c,true,500),seq:mc(c,false,500)}};
+  render(1);
+}
+function simOut(){
+  if(!simRes)return '';
+  const r=simRes,c=r.cfg,col=v=>v<0?'var(--loss)':'var(--gold2)',stl={passed:'passed',blown:'blown',active:'still trading'};
+  let h='';
+  if(r.one){
+    const o=r.one;
+    h+=`<h2>One run</h2><div class="card"><div class="row"><b>Net P&amp;L, all accounts</b><b style="color:${col(o.pnl)}">${money(o.pnl)}</b></div>${lines([o.total],['#d9a441'],130)}</div>
+    <div class="card"><b>Each account</b>${lines(o.A.map(x=>x.h),COLS,130)}${o.A.map((x,i)=>`<div class="row"><span><span style="color:${COLS[i%COLS.length]}">●</span> Account ${i+1} · ${stl[x.st]} · ${x.tr} trades</span><b style="color:${col(x.b-c.start)}">${money(x.b-c.start)}</b></div>`).join('')}</div>`;
+  }
+  if(r.mc){
+    const a=r.mc.rot,b=r.mc.seq,N=r.mc.N,d=a.avg-b.avg,se=Math.sqrt(a.sd*a.sd/N+b.sd*b.sd/N);
+    const kv=(l,x,y)=>`<div class="row"><span class="lbl">${l}</span><b>${x} · ${y}</b></div>`;
+    h+=`<h2>${N} runs</h2><div class="card"><div class="row"><span class="lbl"></span><span class="lbl">Rotation · No rotation</span></div>
+    ${kv('Average net P&amp;L',money(a.avg),money(b.avg))}${kv('Median net P&amp;L',money(a.med),money(b.med))}${kv('Runs ending in profit',a.pos.toFixed(0)+'%',b.pos.toFixed(0)+'%')}${kv('Runs with 1+ pass',a.any.toFixed(0)+'%',b.any.toFixed(0)+'%')}${kv('Accounts passed (avg)',a.ps.toFixed(2),b.ps.toFixed(2))}${kv('Accounts blown (avg)',a.bl.toFixed(2),b.bl.toFixed(2))}${kv('Trades used (avg)',a.used.toFixed(0),b.used.toFixed(0))}</div>
+    <div class="card"><b>${Math.abs(d)<2*se?'No clear difference in average P&amp;L.':(d>0?'Rotation came out ahead on average P&amp;L.':'No rotation came out ahead on average P&amp;L.')}</b><p class="lbl" style="margin:6px 0 0">Rotation minus no rotation: ${money(d)} per run, give or take ${money(se).replace(/^[+-]/,'')} from luck. Rotation changes how results are spread across accounts. It can't create profit if each trade loses on average. Fees and slippage aren't included.</p></div>`;
+  }
+  return h;
+}
+function simv(){
+  const c=simCfg,f=(id,l,v,st)=>`<div><label>${l}</label><input id="s_${id}" type="number" inputmode="decimal" step="${st||'any'}" value="${v}"></div>`;
+  const edge=c.wr/100*c.rr-(1-c.wr/100),rd=c.start*c.risk/100;
+  return `<h1>Rotation test</h1><p class="sub">A simulation with made-up trades. It doesn't use or change your journal.</p>
+  <div class="two">${f('wr','Win rate (%)',c.wr)}${f('rr','Reward per win (R)',c.rr)}</div>
+  <div class="two">${f('risk','Risk per trade (% of start)',c.risk)}${f('start','Start balance ($)',c.start)}</div>
+  <div class="two">${f('n','Accounts',c.n,1)}${f('trades','Max trades',c.trades,1)}</div>
+  <div class="two">${f('target','Profit target (%)',c.target)}${f('dd','Max drawdown (%)',c.dd)}</div>
+  <div class="two">${f('win','Rotate after a win of (R)',c.win)}${f('loss','Rotate after a loss of (R)',c.loss)}</div>
+  <label>Drawdown type</label><select id="s_trail"><option value="1" ${c.trail?'selected':''}>Trailing, from peak balance</option><option value="0" ${c.trail?'':'selected'}>Static, from start balance</option></select>
+  <div class="prev ${cls(edge)}">Edge per trade: ${edge>=0?'+':''}${edge.toFixed(2)}R (${money(edge*rd)})</div>
+  <button class="btn" data-sim="one">Run once</button><button class="btn ghost" data-sim="mc">Run 500 times and compare</button><button class="btn ghost" data-sim="fill">Fill win rate and reward from my journal</button>
+  ${simOut()}`;
+}
 function logv(){
   const e=editId?trades.find(x=>x.id===editId):null;
   cf=e?(e.conf||[]).slice():[];
-  if(e){if(INST.includes(e.inst))st.inst=e.inst;st.dir=e.dir||'Long';st.sess=e.sess||'Asia'}else st.sess='Asia';
+  if(e){if(INST.includes(e.inst))st.inst=e.inst;st.dir=e.dir||'Long';st.sess=e.sess||'Asia'}else st.sess=sessOf(Date.now());
   st.res=e&&e.pnl<0?'loss':'win';
-  const lt=x=>new Date(x-new Date(x).getTimezoneOffset()*6e4).toISOString().slice(0,16),g0=gradeOf(cf.length);
+  const lt=x=>new Date(x-new Date(x).getTimezoneOffset()*6e4).toISOString().slice(0,16),g0=gradeOf(cf.length),w0=e?'':warnFor(st.sess);
   const ch=(k,arr)=>`<div class="seg" data-k="${k}">${arr.map(v=>`<button type="button" class="chip ${st[k]===v?'on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
   const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
   return `<h1>${e?'Edit trade':'Log a trade'}</h1>
+  <div class="note" id="warn" ${w0?'':'hidden'}>${esc(w0||'')}</div>
   <label>Instrument</label>${ch('inst',INST)}<input id="other" placeholder="Other instrument (optional)" value="${e&&!INST.includes(e.inst)?esc(e.inst):''}">
   <label>Direction</label>${ch('dir',['Long','Short'])}
   <label>Session</label>${ch('sess',SESS)}
@@ -219,6 +323,7 @@ function logv(){
   <label>Entry time</label><input id="ts" type="datetime-local" value="${e?lt(e.ts):now}">
   <div class="two"><div><label>Held (minutes)</label><input id="dur" type="number" inputmode="decimal" min="0" value="${e&&e.dur!=null?e.dur:''}"></div>
   <div><label>Risk ($)</label><input id="risk" type="number" inputmode="decimal" min="0" value="${e&&e.risk?e.risk:''}"></div></div>
+  <label>Stop distance (points, optional)</label><input id="stop" type="number" inputmode="decimal" min="0" value="${e&&e.stop?e.stop:''}">
   <label>Result ($): pick Win or Loss, then type the amount</label><div class="seg" data-k="res"><button type="button" class="chip ${st.res==='win'?'on':''}" data-v="win">Win</button><button type="button" class="chip neg ${st.res==='loss'?'on':''}" data-v="loss">Loss</button></div><input id="pnl" type="number" inputmode="decimal" step="any" value="${e?Math.abs(e.pnl):''}">
   <div class="prev" id="prev"></div>
   <label>Notes</label><textarea id="notes" rows="3">${e?esc(e.notes||''):''}</textarea>
@@ -235,13 +340,13 @@ function mkDemo(){
   }
   return out;
 }
-function tools(){return `${localTrades().length?`<button class="btn ghost" id="imp">Import ${localTrades().length} trades saved on this phone</button>`:''}<button class="btn ghost" id="demo">Load 100 demo trades</button><button class="btn ghost" id="undemo">Clear demo trades</button><button class="btn ghost" id="bak">Back up data (file)</button><button class="btn ghost" id="csv">Export CSV</button><label class="btn ghost" style="display:block;text-align:center;cursor:pointer">Restore from backup<input id="rest" type="file" accept=".json,application/json" hidden></label><p class="sub" style="margin-top:12px">Signed in as ${esc(user?user.email:'')}. Your trades are saved to your account. Trade Journal ${VER}</p><button class="btn ghost" id="out">Log out</button>`}
+function tools(){return `${rulesCard()}${localTrades().length?`<button class="btn ghost" id="imp">Import ${localTrades().length} trades saved on this phone</button>`:''}<button class="btn ghost" id="demo">Load 100 demo trades</button><button class="btn ghost" id="undemo">Clear demo trades</button><button class="btn ghost" id="bak">Back up data (file)</button><button class="btn ghost" id="csv">Export CSV</button><label class="btn ghost" style="display:block;text-align:center;cursor:pointer">Restore from backup<input id="rest" type="file" accept=".json,application/json" hidden></label><p class="sub" style="margin-top:12px">Signed in as ${esc(user?user.email:'')}. Your trades are saved to your account. Trade Journal ${VER}</p><button class="btn ghost" id="out">Log out</button>`}
 function list(){
   if(!trades.length)return `<div class="empty">No trades logged yet.</div>`+tools();
   return `<h1>${trades.length} trades</h1>`+[...trades].reverse().map(t=>{
     const d=new Date(t.ts);
     return `<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div>
-    <small>${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${esc(t.sess||'')}${t.dur!=null?' · '+t.dur+' min':''}${t.risk?' · risk $'+t.risk:''}${t.conf&&t.conf.length?' · '+esc(t.conf.join(', ')):''}</small>
+    <small>${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${esc(t.sess||'')}${t.dur!=null?' · '+t.dur+' min':''}${t.risk?' · risk $'+t.risk:''}${t.stop?' · stop '+t.stop:''}${t.conf&&t.conf.length?' · '+esc(t.conf.join(', ')):''}</small>
     ${t.notes?`<div>${esc(t.notes)}</div>`:''}${shotBtn(t)}
     <div class="foot"><button class="lnk" data-e="${esc(t.id)}">Edit</button><button class="del" data-id="${esc(t.id)}">Delete</button></div></div>`}).join('')+
     tools();
@@ -249,7 +354,7 @@ function list(){
 function render(keep){
   document.querySelector('nav').style.display=user?'flex':'none';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  app.innerHTML=(msg?`<div class="note">${esc(msg)}</div>`:'')+(!ready?'<p class="empty">Loading…</p>':!user?authv():tab==='dash'?dash():tab==='cal'?calv():tab==='news'?newsv():tab==='log'?logv():list());
+  app.innerHTML=(msg?`<div class="note">${esc(msg)}</div>`:'')+(!ready?'<p class="empty">Loading…</p>':!user?authv():tab==='dash'?dash():tab==='cal'?calv():tab==='news'?newsv():tab==='sim'?simv():tab==='log'?logv():list());
   if(!keep)window.scrollTo(0,0);
   if(user&&tab==='log'&&$('#pnl'))prev();
 }
@@ -260,7 +365,7 @@ function prev(){
   o.className='prev '+cls(p);
   o.textContent=(p>0?'Win':p<0?'Loss':'Break even')+(r>0?' · '+(p/r).toFixed(2)+'R':'');
 }
-const toRow=t=>({id:t.id||uid(),ts:t.ts,inst:t.inst,dir:t.dir,sess:t.sess||null,pnl:t.pnl,risk:t.risk??null,r:t.r??null,dur:t.dur??null,notes:((t.notes||'')+(t.shot&&!t.shots?' '+t.shot:'')).trim(),shots:t.shots||[],conf:t.conf||[],grade:t.grade||null,demo:!!t.demo});
+const toRow=t=>({id:t.id||uid(),ts:t.ts,inst:t.inst,dir:t.dir,sess:t.sess||null,pnl:t.pnl,risk:t.risk??null,stop:t.stop??null,r:t.r??null,dur:t.dur??null,notes:((t.notes||'')+(t.shot&&!t.shots?' '+t.shot:'')).trim(),shots:t.shots||[],conf:t.conf||[],grade:t.grade||null,demo:!!t.demo});
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'t'+Date.now()+Math.random().toString(36).slice(2);
 const localTrades=()=>lsGet().filter(t=>t&&!t.demo&&typeof t.pnl==='number'&&t.ts);
 const shotBtn=t=>t.shots&&t.shots.length?`<div><button class="lnk" data-sh="${esc(t.id)}">View ${t.shots.length} screenshot${t.shots.length>1?'s':''}</button><div id="sh-${esc(t.id)}"></div></div>`:'';
@@ -295,6 +400,7 @@ async function save(){
   const t={id,ts,inst:$('#other').value.trim()||st.inst,dir:st.dir,sess:st.sess,pnl:p,notes:$('#notes').value.trim(),shots:e?(e.shots||[]).slice():[],conf:cf.slice(),grade:gradeOf(cf.length)||null,demo:e?!!e.demo:false};
   if(r>0){t.risk=r;t.r=p/r}
   if(!isNaN(dur))t.dur=dur;
+  const stp=parseFloat($('#stop').value);if(stp>0)t.stop=stp;
   const b=$('#save');b.disabled=true;b.textContent='Saving…';
   try{
     const files=[...$('#files').files];
@@ -347,8 +453,8 @@ function init(){
 function dl(n,t,m){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;document.body.appendChild(a);a.click();a.remove()}
 function exportCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const rows=[['time','instrument','direction','session','minutes','risk','pnl','r','grade','confluences','notes']].concat(
-    trades.map(t=>[new Date(t.ts).toISOString(),t.inst,t.dir,t.sess,t.dur,t.risk,t.pnl,t.r,t.grade,(t.conf||[]).join('; '),t.notes]));
+  const rows=[['time','instrument','direction','session','minutes','risk','stop','pnl','r','grade','confluences','notes']].concat(
+    trades.map(t=>[new Date(t.ts).toISOString(),t.inst,t.dir,t.sess,t.dur,t.risk,t.stop,t.pnl,t.r,t.grade,(t.conf||[]).join('; '),t.notes]));
   dl('trades.csv',rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv');
 }
 function backup(){dl('trade-journal-backup.json',JSON.stringify(trades),'application/json')}
@@ -359,11 +465,12 @@ document.addEventListener('click',e=>{
   else if(b.dataset.m){mode=b.dataset.m;render(1)}
   else if(b.dataset.c!==undefined){const n=+b.dataset.c;if(n===0){const d=new Date();cal={y:d.getFullYear(),m:d.getMonth()}}else{const d=new Date(cal.y,cal.m+n,1);cal={y:d.getFullYear(),m:d.getMonth()}}selDay='';render(1)}
   else if(b.dataset.d){selDay=selDay===b.dataset.d?'':b.dataset.d;render(1)}
-  else if(b.dataset.v){const k=b.parentElement.dataset.k;st[k]=b.dataset.v;b.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(k==='inst')$('#other').value='';if(k==='res')prev()}
+  else if(b.dataset.v){const k=b.parentElement.dataset.k;st[k]=b.dataset.v;b.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(k==='inst')$('#other').value='';if(k==='res')prev();if(k==='sess')showWarn()}
   else if(b.dataset.cf){const c=b.dataset.cf,i=cf.indexOf(c);if(i<0)cf.push(c);else cf.splice(i,1);b.classList.toggle('on');const g=gradeOf(cf.length);$('#gr').textContent=g?'Grade '+g+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}
   else if(b.dataset.e){editId=b.dataset.e;tab='log';msg='';render()}
   else if(b.id==='cancel'){editId=null;tab='list';render()}
   else if(b.dataset.nr)loadNews(true)
+  else if(b.dataset.sim)simAct(b.dataset.sim)
   else if(b.id==='save')save();
   else if(b.id==='login')auth('in');
   else if(b.id==='signup')auth('up');
@@ -380,10 +487,13 @@ document.addEventListener('click',e=>{
     delTrade(id);
   }
 });
-document.addEventListener('change',e=>{if(e.target.id==='rest'&&e.target.files[0])restore(e.target.files[0])});
+document.addEventListener('change',e=>{
+  if(e.target.id==='ts'&&!editId){const ms=new Date(e.target.value).getTime();if(ms){st.sess=sessOf(ms);document.querySelectorAll('[data-k="sess"] .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===st.sess));showWarn()}}
+  if(e.target.id==='rlim'||e.target.id==='rasia'){rules={asia:$('#rasia').checked,limit:parseFloat($('#rlim').value)||0};try{localStorage.setItem('tjrules',JSON.stringify(rules))}catch(x){}}
+  if(e.target.id==='rest'&&e.target.files[0])restore(e.target.files[0])});
 document.addEventListener('input',e=>{if(e.target.id==='pnl'||e.target.id==='risk')prev()});
 render();
-newsInit();render();init();
+newsInit();rulesInit();simInit();render();init();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
