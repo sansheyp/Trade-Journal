@@ -79,10 +79,10 @@ input[type=range]{padding:0;border:0;background:none}.h3{font-size:13px;color:va
 <main id="app"></main>
 <nav><button data-t="dash">Dash</button><button data-t="cal">Calendar</button><button data-t="log">Log</button><button data-t="list">Trades</button><button data-t="news">News</button><button data-t="sim">Test</button></nav>
 <script>
-const VER='v3.2';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
+const VER='v3.3';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
 const allT=()=>trades.concat(rtrades);let rules={asia:false,limit:0};let news={ev:[],at:0,err:''};let editId=null;const CF=['Value area','VWAP','High volume node','Low volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
 const SB_URL='https://pwxdnpgujdbncmctycen.supabase.co',SB_KEY='sb_publishable_7-7txT0RpTnpHiDaE2qLfg_pnskwyhP';const INST=['Gold','Nasdaq','ES'],SESS=['Asia','London','NY'];
-let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='',pendingFiles=[],keepShots=[],oandaCfg={id:'',tok:'e9e8a1c0ad76df682eecdd63c75627f1-844a0911a994e6037f2c1a1bf69f1b5e',env:'practice',lastSync:0},oandaBusy=false;
+let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='',pendingFiles=[],keepShots=[],oandaCfg={id:'',tok:'d906b588623f4916fb688cc86086a2dd-a309031736693bc5df82e4c4ad204cc6',env:'practice',lastSync:0},oandaBusy=false;
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
@@ -457,7 +457,10 @@ function mkDemo(){
 function oandaInit(){
   try{
     const saved=JSON.parse(localStorage.getItem('tjoanda')||'null');
-    if(saved)oandaCfg={...oandaCfg,...saved};
+    if(saved){
+      if(saved.tok==='e9e8a1c0ad76df682eecdd63c75627f1-844a0911a994e6037f2c1a1bf69f1b5e')saved.tok=oandaCfg.tok;
+      oandaCfg={...oandaCfg,...saved};
+    }
   }catch(e){}
 }
 function oandaSaveCfg(){
