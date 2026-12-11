@@ -66,15 +66,23 @@ select{width:100%;padding:11px;border:1px solid var(--line);border-radius:12px;b
 .pb{height:8px;border-radius:4px;background:#2a2a2d;margin:8px 0 4px}.pb i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--gold),var(--gold2))}
 input[type=range]{padding:0;border:0;background:none}.h3{font-size:13px;color:var(--mut);margin:16px 0 0;letter-spacing:.06em;text-transform:uppercase}
 :focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+.paste-zone{border:1px dashed var(--line);border-radius:12px;padding:12px;text-align:center;color:var(--mut);font-size:13px;margin-top:8px;background:var(--card);cursor:pointer}
+.paste-zone:hover,.paste-zone.drag{border-color:var(--gold);color:var(--gold2)}
+.shot-grid{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.shot-item{position:relative;width:72px;height:72px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.shot-item img{width:100%;height:100%;object-fit:cover;display:block}
+.shot-item button{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;border:0;background:#0a0a0bcc;color:#fff;font-size:12px;line-height:1;cursor:pointer;padding:0}
+.badge-rev{display:inline-block;font-size:11px;font-weight:600;color:var(--gold2);background:#3a2c10;border:1px solid #6b5120;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.card.unrev{border-color:#6b5120}
 </style></head>
 <body>
 <main id="app"></main>
 <nav><button data-t="dash">Dash</button><button data-t="cal">Calendar</button><button data-t="log">Log</button><button data-t="list">Trades</button><button data-t="news">News</button><button data-t="sim">Test</button></nav>
 <script>
-const VER='v2.7';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
+const VER='v3.0';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
 const allT=()=>trades.concat(rtrades);let rules={asia:false,limit:0};let news={ev:[],at:0,err:''};let editId=null;const CF=['Value area','VWAP','High volume node','Low volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
 const SB_URL='https://pwxdnpgujdbncmctycen.supabase.co',SB_KEY='sb_publishable_7-7txT0RpTnpHiDaE2qLfg_pnskwyhP';const INST=['Gold','Nasdaq','ES'],SESS=['Asia','London','NY'];
-let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='';
+let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='',pendingFiles=[],keepShots=[],oandaCfg={id:'',tok:'e9e8a1c0ad76df682eecdd63c75627f1-844a0911a994e6037f2c1a1bf69f1b5e',env:'practice',lastSync:0},oandaBusy=false;
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sum=a=>a.reduce((x,t)=>x+t.pnl,0);
@@ -131,7 +139,7 @@ function extra(){
   const cfr=CF.map(c=>{const q=a.filter(t=>(t.conf||[]).includes(c)),s=stats(q);return kv(esc(c),q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('');
   return `<h2>By grade</h2><div class="grid4">${gr}</div>
   <div class="card" style="margin-top:12px"><div class="row"><b>Confluences</b><span class="lbl">win % · trades · avg R</span></div>${cfr}</div>
-  <h2>Stats</h2><div class="card">${kv('Expectancy per trade',fmt(x.exp))}${kv('Max drawdown',abs(x.dd))}${kv('Average win',fmt(x.aw))}${kv('Average loss',fmt(x.al))}${kv('Longest win streak',x.ws)}${kv('Longest loss streak',x.ls)}${kv('Avg hold, winners / losers',x.hw+' / '+x.hl)}${kv('Avg stop (points), winners / losers',sa(t=>t.pnl>0)+' / '+sa(t=>t.pnl<0))}</div>
+  <h2>Stats</h2><div class="card">${kv('Expectancy per trade',fmt(x.exp))}${kv('Max drawdown',abs(x.dd))}${kv('Average win',fmt(x.aw))}${kv('Average loss',fmt(x.al))}${kv('Longest win streak',x.ws)}${kv('Longest loss streak',x.ls)}${kv('Avg hold, winners / losers',x.hw+' / '+x.hl)}${kv('Avg stop (pips/pts), winners / losers',sa(t=>t.pnl>0)+' / '+sa(t=>t.pnl<0))}</div>
   <h2>By weekday</h2><div class="card">${bars(a,t=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(t.ts).getDay()],['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])}</div>
   <h2>By entry time</h2><div class="card">${bars(a,t=>p2(Math.floor(new Date(t.ts).getHours()/3)*3)+':00')}</div>`;
 }
@@ -152,6 +160,8 @@ function dash(){
   ${names.map(n=>{const a=trades.filter(t=>t.inst===n),q=stats(a);return `<div class="card"><div class="row"><b>${esc(n)}</b><b class="${cls(q.tot)}">${fmt(q.tot)}</b></div><span class="lbl">${q.n} trades, ${q.wr.toFixed(0)}% win rate</span>${chart(a,80)}</div>`}).join('')}`;
 }
 let cal=(()=>{const d=new Date();return{y:d.getFullYear(),m:d.getMonth()}})(),selDay='';
+const fmtDur=m=>{if(m==null||isNaN(m))return '';const r=Math.round(m);return r>=60?Math.floor(r/60)+'h '+(r%60?r%60+'m':''):r+'m'};
+const fmtRange=(ts,dur)=>{const t1=new Date(ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});if(dur==null||isNaN(dur))return t1;const t2=new Date(ts+dur*6e4).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});return t1+' → '+t2};
 const p2=n=>String(n).padStart(2,'0'),dk=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
 const short=v=>mode==='r'?v.toFixed(1)+'R':(v<0?'-':'')+(Math.abs(v)>=1000?(Math.abs(v)/1000).toFixed(1)+'k':Math.abs(v).toFixed(0));
 function calv(){
@@ -169,7 +179,7 @@ function calv(){
     if(i%7===6){h+=`<div class="dc wk ${cls(ws)}">${wn?short(ws):''}</div>`;ws=0;wn=0}
   }
   const sd=by[selDay]||[];
-  const det=sd.length?`<h2>${selDay}</h2>`+sd.map(t=>`<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div><small>${new Date(t.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${esc(t.sess||'')}${t.dur!=null?' · '+t.dur+' min':''}</small>${t.notes?`<div>${esc(t.notes)}</div>`:''}<button class="lnk" data-e="${esc(t.id)}">Edit</button>${shotBtn(t)}</div>`).join(''):'';
+  const det=sd.length?`<h2>${selDay}</h2>`+sd.map(t=>`<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${t.pnl>0?'Won ':t.pnl<0?'Lost ':''}${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div><small>${fmtRange(t.ts,t.dur)} · ${esc(t.sess||'')}${t.dur!=null?' · held '+fmtDur(t.dur):''}${t.stop?' · SL '+t.stop+' pips':''}</small>${t.notes?`<div>${esc(t.notes)}</div>`:''}<button class="lnk" data-e="${esc(t.id)}">Edit</button>${shotBtn(t)}</div>`).join(''):'';
   return `<h1>Calendar</h1>
   <div class="hero ${cls(s.tot)}" style="font-size:46px">${fmt(s.tot)}</div>
   <p class="sub">${new Date(y,m,1).toLocaleDateString([],{month:'long',year:'numeric'})} · ${mt.length} trades</p>
@@ -419,14 +429,19 @@ function logv(){
   <label>Direction</label>${ch('dir',['Long','Short'])}
   <label>Session</label>${ch('sess',SESS)}
   <label>Confluences</label><div class="cfs">${CF.map(c=>`<button type="button" class="chip ${cf.includes(c)?'on':''}" data-cf="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="prev" id="gr">${g0?'Grade '+g0+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}</div>
-  <label>Entry time</label><input id="ts" type="datetime-local" value="${e?lt(e.ts):now}">
-  <div class="two"><div><label>Held (minutes)</label><input id="dur" type="number" inputmode="decimal" min="0" value="${e&&e.dur!=null?e.dur:''}"></div>
-  <div><label>Risk ($)</label><input id="risk" type="number" inputmode="decimal" min="0" value="${e&&e.risk?e.risk:''}"></div></div>
-  <label>Stop distance (points, optional)</label><input id="stop" type="number" inputmode="decimal" min="0" value="${e&&e.stop?e.stop:''}">
-  <label>Result ($): pick Win or Loss, then type the amount</label><div class="seg" data-k="res"><button type="button" class="chip ${st.res==='win'?'on':''}" data-v="win">Win</button><button type="button" class="chip neg ${st.res==='loss'?'on':''}" data-v="loss">Loss</button></div><input id="pnl" type="number" inputmode="decimal" step="any" value="${e?Math.abs(e.pnl):''}">
+  <div class="two"><div><label>Entry time</label><input id="ts" type="datetime-local" value="${e?lt(e.ts):now}"></div>
+  <div><label>Close time (auto-calculates duration)</label><input id="cts" type="datetime-local" value="${e&&e.dur!=null?lt(e.ts+e.dur*6e4):''}"></div></div>
+  <div class="two"><div><label>Trade duration (minutes)</label><input id="dur" type="number" inputmode="decimal" min="0" value="${e&&e.dur!=null?e.dur:''}"></div>
+  <div><label>Stop loss (pips / ticks)</label><input id="stop" type="number" inputmode="decimal" min="0" step="any" value="${e&&e.stop?e.stop:''}"></div></div>
+  <div class="two"><div><label>Risk ($)</label><input id="risk" type="number" inputmode="decimal" min="0" value="${e&&e.risk?e.risk:''}"></div>
+  <div><label>Result: Win or Loss</label><div class="seg" data-k="res" style="margin:0"><button type="button" class="chip ${st.res==='win'?'on':''}" data-v="win">Win</button><button type="button" class="chip neg ${st.res==='loss'?'on':''}" data-v="loss">Loss</button></div></div></div>
+  <label>Amount won or lost ($)</label><input id="pnl" type="number" inputmode="decimal" step="any" value="${e?Math.abs(e.pnl):''}">
   <div class="prev" id="prev"></div>
   <label>Notes</label><textarea id="notes" rows="3">${e?esc(e.notes||''):''}</textarea>
-  <label>Screenshots (optional, pick several)</label><input id="files" type="file" accept="image/*" multiple>
+  <label>Screenshots (paste with Ctrl/Cmd+V, drag & drop, or choose files)</label>
+  <div class="paste-zone" id="pzone" tabindex="0">Tap here or press <b>Ctrl+V / Cmd+V</b> anywhere on this screen to paste a TradingView chart screenshot</div>
+  <input id="files" type="file" accept="image/*" multiple style="margin-top:8px">
+  <div id="shot-prev" class="shot-grid"></div>
   <button class="btn" id="save">${e?'Save changes':'Save trade'}</button>${(e||rl)?'<button class="btn ghost" id="cancel">Cancel</button>':''}`;
 }
 function mkDemo(){
@@ -439,15 +454,49 @@ function mkDemo(){
   }
   return out;
 }
+function oandaInit(){
+  try{
+    const saved=JSON.parse(localStorage.getItem('tjoanda')||'null');
+    if(saved)oandaCfg={...oandaCfg,...saved};
+  }catch(e){}
+}
+function oandaSaveCfg(){
+  try{localStorage.setItem('tjoanda',JSON.stringify(oandaCfg))}catch(e){}
+}
+function tvImportBox(){
+  const hasId=!!(oandaCfg.id&&oandaCfg.id.trim());
+  const lastTxt=oandaCfg.lastSync?'Last synced '+new Date(oandaCfg.lastSync).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'Auto-syncs on open & every 60s';
+  return `<div class="card" style="margin-bottom:12px;border-color:#6b5120">
+    <div class="row"><b>OANDA Auto-Sync</b><span class="lbl">${esc(lastTxt)}</span></div>
+    ${!hasId?`<p class="lbl" style="margin:6px 0 8px">Your API token is saved. Paste your <b>OANDA v20 Account ID</b> (e.g. <code>101-011-12345678-001</code>) once to turn on automatic syncing:</p>
+    <input id="oanda_id" placeholder="101-011-xxxxxxxx-001" value="${esc(oandaCfg.id)}">
+    <div class="two" style="margin-top:8px">
+      <select id="oanda_env"><option value="practice" ${oandaCfg.env!=='live'?'selected':''}>Practice (Demo)</option><option value="live" ${oandaCfg.env==='live'?'selected':''}>Live</option></select>
+      <button class="btn" id="oanda_connect" style="margin-top:0;padding:11px">Connect &amp; Sync</button>
+    </div>`:`<p class="lbl" style="margin:6px 0 10px">Connected to <b>${esc(oandaCfg.id)}</b> (${oandaCfg.env==='live'?'Live':'Practice'}). Closed trades pull in automatically with entry/close times, duration, stop loss in pips &amp; P&amp;L.</p>
+    <div class="two">
+      <button class="btn" id="oanda_sync" style="margin-top:0;padding:11px" ${oandaBusy?'disabled':''}>${oandaBusy?'Syncing…':'Sync OANDA Now'}</button>
+      <button class="btn ghost" id="oanda_edit" style="margin-top:0;padding:11px">Account Settings</button>
+    </div>`}
+    <details style="margin-top:10px"><summary class="lbl" style="cursor:pointer">CSV Import fallback (TradingView Paper)</summary>
+      <div style="margin-top:8px"><label class="btn ghost" style="display:block;text-align:center;cursor:pointer;margin-top:0">Import TradingView CSV<input id="tvcsv" type="file" accept=".csv,text/csv" hidden></label></div>
+    </details>
+  </div>`;
+}
 function tools(){return `${rulesCard()}${localTrades().length?`<button class="btn ghost" id="imp">Import ${localTrades().length} trades saved on this phone</button>`:''}<button class="btn ghost" id="demo">Load 100 demo trades</button><button class="btn ghost" id="undemo">Clear demo trades</button><button class="btn ghost" id="bak">Back up data (file)</button><button class="btn ghost" id="csv">Export CSV</button><label class="btn ghost" style="display:block;text-align:center;cursor:pointer">Restore from backup<input id="rest" type="file" accept=".json,application/json" hidden></label><p class="sub" style="margin-top:12px">Signed in as ${esc(user?user.email:'')}. Your trades are saved to your account. Trade Journal ${VER}</p><button class="btn ghost" id="out">Log out</button>`}
+const needsReview=t=>!t.demo&&(!t.notes&&(!t.shots||!t.shots.length)&&(!t.conf||!t.conf.length));
 function list(){
-  if(!trades.length)return `<div class="empty">No trades logged yet.</div>`+tools();
-  return `<h1>${trades.length} trades</h1>`+[...trades].reverse().map(t=>{
-    const d=new Date(t.ts);
-    return `<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div>
-    <small>${d.toLocaleDateString()} ${d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} · ${esc(t.sess||'')}${t.dur!=null?' · '+t.dur+' min':''}${t.risk?' · risk $'+t.risk:''}${t.stop?' · stop '+t.stop:''}${t.conf&&t.conf.length?' · '+esc(t.conf.join(', ')):''}</small>
+  if(!trades.length)return tvImportBox()+`<div class="empty">No trades logged yet.</div>`+tools();
+  const unrevCount=trades.filter(needsReview).length;
+  return `<h1>${trades.length} trades</h1>`+tvImportBox()+
+    (unrevCount?`<div class="note">${unrevCount} imported trade${unrevCount>1?'s need':' needs'} your notes, grade &amp; chart screenshot.</div>`:'')+
+    [...trades].reverse().map(t=>{
+    const d=new Date(t.ts),ur=needsReview(t);
+    const pnlLabel=t.pnl>0?'Won +$'+t.pnl.toFixed(2):t.pnl<0?'Lost -$'+Math.abs(t.pnl).toFixed(2):'$0.00';
+    return `<div class="card t ${ur?'unrev':''}"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}${ur?'<span class="badge-rev">Needs review</span>':''}</b><b class="${cls(t.pnl)}">${pnlLabel}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div>
+    <small>${d.toLocaleDateString()} · ${fmtRange(t.ts,t.dur)} · ${esc(t.sess||'')}${t.dur!=null?' · '+fmtDur(t.dur):''}${t.stop?' · SL '+t.stop+' pips':''}${t.risk?' · risk $'+t.risk:''}${t.conf&&t.conf.length?' · '+esc(t.conf.join(', ')):''}</small>
     ${t.notes?`<div>${esc(t.notes)}</div>`:''}${shotBtn(t)}
-    <div class="foot"><button class="lnk" data-e="${esc(t.id)}">Edit</button><button class="del" data-id="${esc(t.id)}">Delete</button></div></div>`}).join('')+
+    <div class="foot"><button class="lnk" data-e="${esc(t.id)}">${ur?'Add notes &amp; screenshot':'Edit'}</button><button class="del" data-id="${esc(t.id)}">Delete</button></div></div>`}).join('')+
     tools();
 }
 function render(keep){
@@ -455,14 +504,15 @@ function render(keep){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
   app.innerHTML=(msg?`<div class="note">${esc(msg)}</div>`:'')+(!ready?'<p class="empty">Loading…</p>':!user?authv():tab==='dash'?dash():tab==='cal'?calv():tab==='news'?newsv():tab==='sim'?simv():tab==='log'?logv():list());
   if(!keep)window.scrollTo(0,0);
-  if(user&&tab==='log'&&$('#pnl'))prev();
+  if(user&&tab==='log'&&$('#pnl')){prev();renderShotPreviews()}
 }
 const sgn=()=>{const x=parseFloat($('#pnl').value);return isNaN(x)?NaN:(x<0?x:(st.res==='loss'?-x:x))};
 function prev(){
-  const p=sgn(),r=parseFloat($('#risk').value),o=$('#prev');
+  const p=sgn(),r=parseFloat($('#risk').value),dur=parseFloat($('#dur').value),o=$('#prev');
   if(isNaN(p)){o.textContent='';return}
   o.className='prev '+cls(p);
-  o.textContent=(p>0?'Win':p<0?'Loss':'Break even')+(r>0?' · '+(p/r).toFixed(2)+'R':'');
+  const amt=p>0?'Won +$'+p.toFixed(2):p<0?'Lost -$'+Math.abs(p).toFixed(2):'Break even $0.00';
+  o.textContent=amt+(r>0?' · '+(p/r).toFixed(2)+'R':'')+(dur>=0&&!isNaN(dur)?' · '+fmtDur(dur):'');
 }
 const toRow=t=>({id:t.id||uid(),ts:t.ts,inst:t.inst,dir:t.dir,sess:t.sess||null,pnl:t.pnl,risk:t.risk??null,stop:t.stop??null,r:t.r??null,dur:t.dur??null,notes:((t.notes||'')+(t.shot&&!t.shots?' '+t.shot:'')).trim(),shots:t.shots||[],acct:t.acct??null,conf:t.conf||[],grade:t.grade||null,demo:!!t.demo});
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'t'+Date.now()+Math.random().toString(36).slice(2);
@@ -486,6 +536,7 @@ async function load(){
   const {data,error}=await sb.from('trades').select('*').order('ts',{ascending:true}).limit(5000);
   if(error)msg='Could not load trades: '+error.message;else{trades=data.filter(t=>!t.acct);rtrades=data.filter(t=>t.acct)}
   render();
+  if(oandaCfg.id&&oandaCfg.tok&&!oandaCfg.lastSync)setTimeout(()=>syncOanda(true),400);
 }
 async function insertRows(a){
   const rows=a.map(toRow);
@@ -496,21 +547,22 @@ async function save(){
   const p=sgn(),o=$('#prev'),e=editId?allT().find(x=>x.id===editId):null,rl=e?e.acct:rotLog;
   if(isNaN(p)){o.className='prev l';o.textContent='Enter the result in dollars before saving.';return}
   const r=parseFloat($('#risk').value),dur=parseFloat($('#dur').value),ts=new Date($('#ts').value).getTime()||Date.now(),id=e?e.id:uid();
-  const t={id,ts,inst:$('#other').value.trim()||st.inst,dir:st.dir,sess:st.sess,pnl:p,notes:$('#notes').value.trim(),shots:e?(e.shots||[]).slice():[],conf:cf.slice(),grade:gradeOf(cf.length)||null,demo:e?!!e.demo:false};
+  const t={id,ts,inst:$('#other').value.trim()||st.inst,dir:st.dir,sess:st.sess,pnl:p,notes:$('#notes').value.trim(),shots:e?keepShots.slice():[],conf:cf.slice(),grade:gradeOf(cf.length)||null,demo:e?!!e.demo:false};
   if(rl)t.acct=parseInt($('#acct').value)||rl;
   if(r>0){t.risk=r;t.r=p/r}
   if(!isNaN(dur))t.dur=dur;
   const stp=parseFloat($('#stop').value);if(stp>0)t.stop=stp;
   const b=$('#save');b.disabled=true;b.textContent='Saving…';
   try{
-    const files=[...$('#files').files];
+    const removedShots=e?(e.shots||[]).filter(s=>!keepShots.includes(s)):[];
+    const files=[...pendingFiles];
     for(let i=0;i<files.length;i++){
       const path=user.id+'/'+id+'/'+Date.now()+'-'+i+'.jpg',{error}=await sb.storage.from('shots').upload(path,await shrink(files[i]),{contentType:'image/jpeg'});
       if(error)throw error;t.shots.push(path);
     }
-    if(e){const {error}=await sb.from('trades').update(toRow(t)).eq('id',id);if(error)throw error}
+    if(e){const {error}=await sb.from('trades').update(toRow(t)).eq('id',id);if(error)throw error;if(removedShots.length)await sb.storage.from('shots').remove(removedShots)}
     else await insertRows([t]);
-    editId=null;rotLog=null;msg='';if(rl){tab='sim';testSub='rot'}else tab='list';await load();
+    pendingFiles=[];keepShots=[];editId=null;rotLog=null;msg='';if(rl){tab='sim';testSub='rot'}else tab='list';await load();
   }catch(x){o.className='prev l';o.textContent='Could not save: '+errTxt(x);b.disabled=false;b.textContent=e?'Save changes':'Save trade'}
 }
 async function delTrade(id){
@@ -542,7 +594,7 @@ async function clearDemo(){
 function init(){
   if(!window.supabase){ready=true;msg='Could not load the sign-in library. Check your connection and reopen the app.';render();return}
   sb=supabase.createClient(SB_URL,SB_KEY);
-  setInterval(()=>{if(tab==='news'&&user)render(1)},60000);
+  setInterval(()=>{if(!user)return;if(tab==='news')render(1);if(oandaCfg.id&&oandaCfg.tok&&tab!=='log')syncOanda(true)},60000);
   sb.auth.onAuthStateChange((ev,sess)=>{
     const nu=sess?sess.user:null;
     if(ready&&(nu?nu.id:null)===(user?user.id:null))return;
@@ -559,16 +611,256 @@ function exportCsv(){
 }
 function backup(){dl('trade-journal-backup.json',JSON.stringify(trades),'application/json')}
 function restore(f){const r=new FileReader();r.onload=async()=>{try{const a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;const v=a.filter(t=>t&&typeof t.pnl==='number'&&t.ts).map(t=>({...t,id:uid()}));await insertRows(v);msg='Restored '+v.length+' trades.';await load()}catch(e){msg='Could not restore that file.';render()}};r.readAsText(f)}
+
+async function renderShotPreviews(){
+  const box=document.getElementById('shot-prev');if(!box)return;
+  let htmlOut='';
+  if(keepShots.length){
+    const {data}=await sb.storage.from('shots').createSignedUrls(keepShots,3600);
+    (data||[]).forEach((x,idx)=>{if(x.signedUrl)htmlOut+=`<div class="shot-item"><img src="${esc(x.signedUrl)}" alt="Saved shot"><button type="button" data-rmkeep="${idx}" title="Remove">×</button></div>`});
+  }
+  pendingFiles.forEach((f,idx)=>{
+    const u=URL.createObjectURL(f);
+    htmlOut+=`<div class="shot-item"><img src="${u}" alt="New shot"><button type="button" data-rmpend="${idx}" title="Remove">×</button></div>`;
+  });
+  box.innerHTML=htmlOut;
+}
+function addPendingImages(fileList){
+  const imgs=[...fileList].filter(f=>f&&f.type&&f.type.startsWith('image/'));
+  if(!imgs.length)return;
+  pendingFiles.push(...imgs);
+  renderShotPreviews();
+}
+function parseCsvLines(text){
+  const rows=[];let row=[],cur='',inQ=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i],nx=text[i+1];
+    if(inQ){
+      if(ch==='"'&&nx==='"'){cur+='"';i++}
+      else if(ch==='"')inQ=false;
+      else cur+=ch;
+    }else{
+      if(ch==='"')inQ=true;
+      else if(ch===','){row.push(cur.trim());cur=''}
+      else if(ch==='\n'||(ch==='\r'&&nx==='\n')){if(ch==='\r')i++;row.push(cur.trim());if(row.some(x=>x!==''))rows.push(row);row=[];cur=''}
+      else cur+=ch;
+    }
+  }
+  if(cur!==''||row.length){row.push(cur.trim());if(row.some(x=>x!==''))rows.push(row)}
+  return rows;
+}
+function mapTvInst(raw){
+  const s=String(raw||'').toUpperCase().replace(/^[^:]+:/,'').replace(/[!0-9]+$/,'');
+  if(/^(MGC|GC|XAU|GOLD)/.test(s))return 'Gold';
+  if(/^(MNQ|NQ|NAS|USTEC|NDX)/.test(s))return 'Nasdaq';
+  if(/^(MES|ES|SPX|US500)/.test(s))return 'ES';
+  return String(raw||'').replace(/^[^:]+:/,'').trim()||'Gold';
+}
+// Convert price distance into standard pips/ticks per instrument (Gold: 0.1 = 1 pip, Indices: 0.25 = 1 tick/pip, FX: 0.0001 = 1 pip, JPY: 0.01 = 1 pip)
+function toPips(sym,dist){
+  if(isNaN(dist)||dist<=0)return null;
+  const u=String(sym||'').toUpperCase().replace(/^[^:]+:/,'');
+  let pipSize=0.0001;
+  if(/^(MGC|GC|XAU|GOLD)/.test(u))pipSize=0.1;
+  else if(/^(MNQ|NQ|MES|ES|MYM|YM|M2K|RTY|NAS|USTEC|US500|SPX|NDX)/.test(u))pipSize=0.25;
+  else if(/JPY/.test(u))pipSize=0.01;
+  return +(dist/pipSize).toFixed(1);
+}
+const numClean=v=>{if(v==null||v==='')return NaN;const n=parseFloat(String(v).replace(/[$,+\s]/g,'').replace(/^\((.+)\)$/,'-$1'));return isNaN(n)?NaN:n};
+function parseTvTime(v){
+  if(!v)return NaN;
+  const s=String(v).trim();
+  if(/^\d{10,13}$/.test(s))return s.length===10?+s*1000:+s;
+  const d=Date.parse(s.replace(' ','T'));
+  return isNaN(d)?Date.parse(s):d;
+}
+function parseTradingViewCsv(text){
+  const rows=parseCsvLines(text);
+  if(rows.length<2)return[];
+  const hdr=rows[0].map(h=>h.toLowerCase().replace(/[^a-z0-9]/g,''));
+  const colIdx=(...keys)=>{for(const k of keys){const i=hdr.findIndex(h=>h===k||h.includes(k));if(i>=0)return i}return -1};
+  const iSym=colIdx('symbol','instrument','ticker','contract');
+  const iSide=colIdx('side','type','direction','action');
+  const iPnl=colIdx('realizedpl','realizedpnl','netpl','profit','pnl');
+  const iOpenT=colIdx('opentime','entrytime','placedtime','time');
+  const iCloseT=colIdx('closetime','exittime','closingtime','filledtime');
+  const iOpenP=colIdx('openprice','entryprice','avgfillprice','price');
+  const iCloseP=colIdx('closeprice','exitprice');
+  const iSl=colIdx('stoploss','slprice','stopprice','sl');
+  const iQty=colIdx('qty','quantity','size','contracts','volume');
+  const iStatus=colIdx('status','state');
+  const iComm=colIdx('commission','fee');
+  const out=[];
+
+  // Case A: TradingView Paper Trading "History" (closed positions with Open Time, Close Time, Realized P&L)
+  if(iPnl>=0){
+    for(let r=1;r<rows.length;r++){
+      const row=rows[r];
+      const pnlRaw=numClean(row[iPnl]);
+      if(isNaN(pnlRaw))continue;
+      const comm=iComm>=0?numClean(row[iComm]):NaN;
+      const pnl=+((!isNaN(comm)&&!hdr[iPnl].includes('net'))?(pnlRaw-Math.abs(comm)):pnlRaw).toFixed(2);
+      const tOpen=iOpenT>=0?parseTvTime(row[iOpenT]):NaN;
+      const tClose=iCloseT>=0?parseTvTime(row[iCloseT]):tOpen;
+      const ts=!isNaN(tOpen)?tOpen:(!isNaN(tClose)?tClose:Date.now());
+      const dur=(!isNaN(tOpen)&&!isNaN(tClose)&&tClose>=tOpen)?Math.round((tClose-tOpen)/6e4):null;
+      const sideRaw=iSide>=0?String(row[iSide]||'').toLowerCase():'';
+      const dir=sideRaw.includes('sell')||sideRaw.includes('short')?'Short':'Long';
+      const symRaw=iSym>=0?row[iSym]:'';
+      const inst=mapTvInst(symRaw);
+      const openP=iOpenP>=0?numClean(row[iOpenP]):NaN;
+      const slP=iSl>=0?numClean(row[iSl]):NaN;
+      const stop=(!isNaN(openP)&&!isNaN(slP)&&slP>0)?toPips(symRaw,Math.abs(openP-slP)):null;
+      out.push({ts,inst,dir,sess:sessOf(ts),pnl,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
+    }
+    return out;
+  }
+
+  // Case B: TradingView "Orders" CSV (pair filled Buy/Sell orders per symbol using FIFO, and capture attached Stop orders if present)
+  const fills=[],stopsBySym={};
+  for(let r=1;r<rows.length;r++){
+    const row=rows[r];
+    const sym=iSym>=0?row[iSym]:'';
+    const sideRaw=iSide>=0?String(row[iSide]||'').toLowerCase():'';
+    const side=sideRaw.includes('sell')||sideRaw.includes('short')?'sell':(sideRaw.includes('buy')||sideRaw.includes('long')?'buy':'');
+    const qty=Math.abs(numClean(iQty>=0?row[iQty]:1))||1;
+    const price=numClean(iOpenP>=0?row[iOpenP]:'');
+    const slPrice=iSl>=0?numClean(row[iSl]):NaN;
+    const stText=iStatus>=0?String(row[iStatus]||'').toLowerCase():'';
+    const ts=parseTvTime(iCloseT>=0&&row[iCloseT]?row[iCloseT]:(iOpenT>=0?row[iOpenT]:''));
+    if(!sym||!side||isNaN(ts))continue;
+    if(stText&&!stText.includes('fill')){
+      // Cancelled protective stop order gives us the exact SL price!
+      if(!isNaN(price)&&price>0)(stopsBySym[sym]=stopsBySym[sym]||[]).push({ts,price,side});
+      continue;
+    }
+    if(isNaN(price))continue;
+    fills.push({sym,side,qty,price,slPrice,ts});
+  }
+  fills.sort((a,b)=>a.ts-b.ts);
+  const multFor=s=>{const u=s.toUpperCase();if(/MGC/.test(u))return 10;if(/^GC/.test(u))return 100;if(/MNQ/.test(u))return 2;if(/^NQ/.test(u))return 20;if(/MES/.test(u))return 5;if(/^ES/.test(u))return 50;if(/MYM/.test(u))return 0.5;if(/^YM/.test(u))return 5;if(/M2K/.test(u))return 5;if(/^RTY/.test(u))return 50;return 1};
+  const openQ={};
+  for(const f of fills){
+    const q=(openQ[f.sym]=openQ[f.sym]||[]);
+    let rem=f.qty;
+    while(rem>1e-9&&q.length&&q[0].side!==f.side){
+      const o=q[0],m=Math.min(rem,o.qty),mult=multFor(f.sym);
+      const pts=o.side==='buy'?(f.price-o.price):(o.price-f.price);
+      const pnl=+(pts*m*mult).toFixed(2);
+      const dur=Math.max(0,Math.round((f.ts-o.ts)/6e4));
+      let slDist=!isNaN(o.slPrice)&&o.slPrice>0?Math.abs(o.price-o.slPrice):NaN;
+      if(isNaN(slDist)&&stopsBySym[f.sym]){
+        const cand=stopsBySym[f.sym].find(s=>s.side!==o.side&&s.ts>=o.ts-60000&&s.ts<=f.ts+60000);
+        if(cand)slDist=Math.abs(o.price-cand.price);
+      }
+      const stop=!isNaN(slDist)?toPips(f.sym,slDist):null;
+      out.push({ts:o.ts,inst:mapTvInst(f.sym),dir:o.side==='buy'?'Long':'Short',sess:sessOf(o.ts),pnl,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
+      o.qty-=m;rem-=m;if(o.qty<=1e-9)q.shift();
+    }
+    if(rem>1e-9)q.push({side:f.side,qty:rem,price:f.price,slPrice:f.slPrice,ts:f.ts});
+  }
+  return out;
+}
+
+function mapOandaInst(raw){
+  const s=String(raw||'').toUpperCase();
+  if(/^(XAU|GOLD|MGC|GC)/.test(s))return 'Gold';
+  if(/^(NAS100|USTEC|NDX|MNQ|NQ)/.test(s))return 'Nasdaq';
+  if(/^(SPX500|US500|MES|ES)/.test(s))return 'ES';
+  return String(raw||'').replace('_','/')||'Gold';
+}
+async function syncOanda(silent){
+  const acctId=(oandaCfg.id||'').trim(),tok=(oandaCfg.tok||'').trim();
+  if(!acctId||!tok||oandaBusy)return;
+  oandaBusy=true;if(!silent)render(1);
+  const base=oandaCfg.env==='live'?'https://api-fxtrade.oanda.com':'https://api-fxpractice.oanda.com';
+  try{
+    const res=await fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=CLOSED&count=100`,{
+      headers:{'Authorization':'Bearer '+tok,'Content-Type':'application/json'}
+    });
+    if(!res.ok){
+      const errBody=await res.text();
+      throw new Error('OANDA HTTP '+res.status+(errBody?': '+errBody.slice(0,120):''));
+    }
+    const data=await res.json();
+    const closed=Array.isArray(data.trades)?data.trades:[];
+    const parsed=[];
+    for(const tr of closed){
+      const tOpen=Date.parse(tr.openTime);
+      const tClose=Date.parse(tr.closeTime);
+      if(isNaN(tOpen))continue;
+      const units=parseFloat(tr.initialUnits||tr.currentUnits||'0');
+      const dir=units<0?'Short':'Long';
+      const inst=mapOandaInst(tr.instrument);
+      const pnl=+(parseFloat(tr.realizedPL||'0')).toFixed(2);
+      const dur=(!isNaN(tClose)&&tClose>=tOpen)?Math.round((tClose-tOpen)/6e4):null;
+      const openP=parseFloat(tr.price||'NaN');
+      const slP=tr.stopLossOrder&&tr.stopLossOrder.price?parseFloat(tr.stopLossOrder.price):NaN;
+      const stop=(!isNaN(openP)&&!isNaN(slP)&&slP>0)?toPips(tr.instrument,Math.abs(openP-slP)):null;
+      parsed.push({oandaId:String(tr.id),ts:tOpen,inst,dir,sess:sessOf(tOpen),pnl,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
+    }
+    const isDup=cand=>trades.some(ex=>(cand.oandaId&&String(ex.id).endsWith('_'+cand.oandaId))||(Math.abs(ex.ts-cand.ts)<=120000&&ex.inst===cand.inst&&ex.dir===cand.dir&&Math.abs(ex.pnl-cand.pnl)<0.05));
+    const fresh=parsed.filter(c=>!isDup(c)).map(c=>({...c,id:'oanda_'+c.oandaId}));
+    oandaCfg.lastSync=Date.now();
+    oandaSaveCfg();
+    oandaBusy=false;
+    if(!fresh.length){
+      if(!silent){msg='OANDA synced — no new closed trades found.';render()}
+      else if(tab==='list')render(1);
+      return;
+    }
+    await insertRows(fresh);
+    await load();
+    // Open newest synced trade so user can immediately add screenshots, confluences & notes
+    fresh.sort((a,b)=>a.ts-b.ts);
+    const newest=fresh[fresh.length-1];
+    editId=newest.id;
+    const found=allT().find(x=>x.id===editId);
+    keepShots=found&&found.shots?found.shots.slice():[];
+    pendingFiles=[];
+    tab='log';
+    msg='Synced '+fresh.length+' new OANDA trade'+(fresh.length>1?'s':'')+'! Add your confluences, notes & chart screenshot below:';
+    render();
+  }catch(e){
+    oandaBusy=false;
+    if(!silent){msg='OANDA sync failed: '+errTxt(e);render()}
+  }
+}
+
+async function importTvCsv(file){
+  const text=await file.text();
+  const parsed=parseTradingViewCsv(text);
+  if(!parsed.length){msg='No closed trades found in that CSV. Make sure you exported TradingView Paper Trading History or Filled Orders.';render();return}
+  const isDup=cand=>trades.some(ex=>Math.abs(ex.ts-cand.ts)<=120000&&ex.inst===cand.inst&&ex.dir===cand.dir&&Math.abs(ex.pnl-cand.pnl)<0.05);
+  const fresh=parsed.filter(c=>!isDup(c)).map(c=>({...c,id:uid()}));
+  if(!fresh.length){msg='All '+parsed.length+' trade'+(parsed.length>1?'s':'')+' in that CSV are already in your journal.';render();return}
+  try{
+    await insertRows(fresh);
+    await load();
+    // Automatically open the newest imported trade in Log/Edit view so notes & screenshot can be added while fresh
+    const newest=fresh[fresh.length-1];
+    editId=newest.id;
+    const found=allT().find(x=>x.id===editId);
+    keepShots=found&&found.shots?found.shots.slice():[];
+    pendingFiles=[];
+    tab='log';
+    msg='Imported '+fresh.length+' new trade'+(fresh.length>1?'s':'')+' ('+(parsed.length-fresh.length)+' duplicate'+(parsed.length-fresh.length===1?'':'s')+' skipped). Add your confluences, notes & chart screenshot below:';
+    render();
+  }catch(e){msg='CSV import failed: '+errTxt(e);render()}
+}
+
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.t){tab=b.dataset.t;msg='';editId=null;rotLog=null;render();if(tab==='news')loadNews()}
+  if(b.dataset.t){tab=b.dataset.t;msg='';editId=null;rotLog=null;pendingFiles=[];keepShots=[];render();if(tab==='news')loadNews()}
   else if(b.dataset.m){mode=b.dataset.m;render(1)}
   else if(b.dataset.c!==undefined){const n=+b.dataset.c;if(n===0){const d=new Date();cal={y:d.getFullYear(),m:d.getMonth()}}else{const d=new Date(cal.y,cal.m+n,1);cal={y:d.getFullYear(),m:d.getMonth()}}selDay='';render(1)}
   else if(b.dataset.d){selDay=selDay===b.dataset.d?'':b.dataset.d;render(1)}
   else if(b.dataset.v){const k=b.parentElement.dataset.k;st[k]=b.dataset.v;b.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(k==='inst')$('#other').value='';if(k==='res')prev();if(k==='sess')showWarn()}
   else if(b.dataset.cf){const c=b.dataset.cf,i=cf.indexOf(c);if(i<0)cf.push(c);else cf.splice(i,1);b.classList.toggle('on');const g=gradeOf(cf.length);$('#gr').textContent=g?'Grade '+g+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}
-  else if(b.dataset.e){editId=b.dataset.e;tab='log';msg='';render()}
-  else if(b.id==='cancel'){const e0=editId?allT().find(x=>x.id===editId):null;const back=(e0&&e0.acct)||rotLog;editId=null;rotLog=null;if(back){tab='sim';testSub='rot'}else tab='list';render()}
+  else if(b.dataset.e){editId=b.dataset.e;const found=allT().find(x=>x.id===editId);keepShots=found&&found.shots?found.shots.slice():[];pendingFiles=[];tab='log';msg='';render()}
+  else if(b.dataset.rmkeep!==undefined){keepShots.splice(+b.dataset.rmkeep,1);renderShotPreviews()}
+  else if(b.dataset.rmpend!==undefined){pendingFiles.splice(+b.dataset.rmpend,1);renderShotPreviews()}
+  else if(b.id==='cancel'){const e0=editId?allT().find(x=>x.id===editId):null;const back=(e0&&e0.acct)||rotLog;editId=null;rotLog=null;pendingFiles=[];keepShots=[];if(back){tab='sim';testSub='rot'}else tab='list';render()}
   else if(b.dataset.nr)loadNews(true)
   else if(b.dataset.sim)simAct(b.dataset.sim)
   else if(b.dataset.ts){testSub=b.dataset.ts;render()}
@@ -581,6 +873,17 @@ document.addEventListener('click',e=>{
   else if(b.id==='out')sb.auth.signOut();
   else if(b.id==='imp')importLocal();
   else if(b.dataset.sh)showShots(b.dataset.sh);
+  else if(b.id==='oanda_connect'){
+    const idVal=($('#oanda_id')&&$('#oanda_id').value.trim())||'';
+    const envVal=($('#oanda_env')&&$('#oanda_env').value)||'practice';
+    if(!idVal){msg='Enter your OANDA v20 Account ID first (e.g. 101-011-12345678-001).';render();return}
+    oandaCfg.id=idVal;oandaCfg.env=envVal;oandaSaveCfg();syncOanda(false);
+  }
+  else if(b.id==='oanda_sync')syncOanda(false);
+  else if(b.id==='oanda_edit'){
+    const newId=prompt('OANDA v20 Account ID (e.g. 101-011-12345678-001):',oandaCfg.id||'');
+    if(newId!==null){oandaCfg.id=newId.trim();const newTok=prompt('OANDA Personal Access Token:',oandaCfg.tok||'');if(newTok!==null)oandaCfg.tok=newTok.trim();oandaSaveCfg();render()}
+  }
   else if(b.id==='csv')exportCsv();
   else if(b.id==='bak')backup();
   else if(b.id==='demo')loadDemo();
@@ -592,13 +895,35 @@ document.addEventListener('click',e=>{
   }
 });
 document.addEventListener('change',e=>{
-  if(e.target.id==='ts'&&!editId){const ms=new Date(e.target.value).getTime();if(ms){st.sess=sessOf(ms);document.querySelectorAll('[data-k="sess"] .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===st.sess));showWarn()}}
+  if(e.target.id==='ts'){
+    const ms=new Date(e.target.value).getTime();
+    if(ms){
+      if(!editId){st.sess=sessOf(ms);document.querySelectorAll('[data-k="sess"] .chip').forEach(c=>c.classList.toggle('on',c.dataset.v===st.sess));showWarn()}
+      const cms=$('#cts').value?new Date($('#cts').value).getTime():NaN;
+      if(!isNaN(cms)&&cms>=ms){$('#dur').value=Math.round((cms-ms)/6e4);prev()}
+    }
+  }
+  if(e.target.id==='cts'){
+    const ms=new Date($('#ts').value).getTime(),cms=new Date(e.target.value).getTime();
+    if(!isNaN(ms)&&!isNaN(cms)&&cms>=ms){$('#dur').value=Math.round((cms-ms)/6e4);prev()}
+  }
   if(e.target.id==='rlim'||e.target.id==='rasia'){rules={asia:$('#rasia').checked,limit:parseFloat($('#rlim').value)||0};try{localStorage.setItem('tjrules',JSON.stringify(rules))}catch(x){}}
-  if(e.target.id==='rest'&&e.target.files[0])restore(e.target.files[0])});
+  if(e.target.id==='rest'&&e.target.files[0])restore(e.target.files[0]);
+  if(e.target.id==='files'&&e.target.files.length){addPendingImages(e.target.files);e.target.value=''}
+  if(e.target.id==='tvcsv'&&e.target.files[0]){importTvCsv(e.target.files[0]);e.target.value=''}});
+document.addEventListener('paste',e=>{if(tab==='log'&&e.clipboardData&&e.clipboardData.files&&e.clipboardData.files.length)addPendingImages(e.clipboardData.files)});
+document.addEventListener('dragover',e=>{const z=e.target.closest&&e.target.closest('#pzone');if(z){e.preventDefault();z.classList.add('drag')}});
+document.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('#pzone');if(z)z.classList.remove('drag')});
+document.addEventListener('drop',e=>{const z=e.target.closest&&e.target.closest('#pzone');if(z){e.preventDefault();z.classList.remove('drag');if(e.dataTransfer&&e.dataTransfer.files)addPendingImages(e.dataTransfer.files)}});
 document.addEventListener('input',e=>{if(e.target.id==='sday'){simDay=+e.target.value;simPanel()}
+  if(e.target.id==='dur'){
+    const ms=new Date($('#ts').value).getTime(),d=parseFloat($('#dur').value);
+    if(!isNaN(ms)&&!isNaN(d)&&d>=0){const c=new Date(ms+d*6e4);$('#cts').value=new Date(c-c.getTimezoneOffset()*6e4).toISOString().slice(0,16)}
+    prev();
+  }
   if(e.target.id==='pnl'||e.target.id==='risk')prev()});
 render();
-newsInit();rulesInit();simInit();render();init();
+oandaInit();newsInit();rulesInit();simInit();render();init();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
