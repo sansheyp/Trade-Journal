@@ -79,7 +79,7 @@ input[type=range]{padding:0;border:0;background:none}.h3{font-size:13px;color:va
 <main id="app"></main>
 <nav><button data-t="dash">Dash</button><button data-t="cal">Calendar</button><button data-t="log">Log</button><button data-t="list">Trades</button><button data-t="news">News</button><button data-t="sim">Test</button></nav>
 <script>
-const VER='v3.0';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
+const VER='v3.2';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
 const allT=()=>trades.concat(rtrades);let rules={asia:false,limit:0};let news={ev:[],at:0,err:''};let editId=null;const CF=['Value area','VWAP','High volume node','Low volume node','Fair value gap'],gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
 const SB_URL='https://pwxdnpgujdbncmctycen.supabase.co',SB_KEY='sb_publishable_7-7txT0RpTnpHiDaE2qLfg_pnskwyhP';const INST=['Gold','Nasdaq','ES'],SESS=['Asia','London','NY'];
 let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='',pendingFiles=[],keepShots=[],oandaCfg={id:'',tok:'e9e8a1c0ad76df682eecdd63c75627f1-844a0911a994e6037f2c1a1bf69f1b5e',env:'practice',lastSync:0},oandaBusy=false;
@@ -538,9 +538,24 @@ async function load(){
   render();
   if(oandaCfg.id&&oandaCfg.tok&&!oandaCfg.lastSync)setTimeout(()=>syncOanda(true),400);
 }
+function stripCol(rows,msg){
+  const m=String(msg||'').match(/['"]([a-zA-Z0-9_]+)['"] column of ['"]trades['"]/i)||String(msg||'').match(/column ['"]?([a-zA-Z0-9_]+)['"]?/i);
+  if(!m)return null;
+  const colName=m[1];
+  return rows.map(r=>{const c={...r};delete c[colName];return c});
+}
 async function insertRows(a){
-  const rows=a.map(toRow);
-  for(let i=0;i<rows.length;i+=100){const {error}=await sb.from('trades').insert(rows.slice(i,i+100));if(error)throw error}
+  let rows=a.map(toRow);
+  for(let i=0;i<rows.length;i+=100){
+    let batch=rows.slice(i,i+100);
+    for(let tries=0;tries<8;tries++){
+      const {error}=await sb.from('trades').insert(batch);
+      if(!error)break;
+      const next=stripCol(batch,error.message);
+      if(next){batch=next;continue}
+      throw error;
+    }
+  }
 }
 function shrink(f){return new Promise((res,rej)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?res(b):rej(new Error('Image failed')),'image/jpeg',.6)};i.onerror=()=>rej(new Error('Could not read that image'));i.src=u})}
 async function save(){
@@ -560,7 +575,7 @@ async function save(){
       const path=user.id+'/'+id+'/'+Date.now()+'-'+i+'.jpg',{error}=await sb.storage.from('shots').upload(path,await shrink(files[i]),{contentType:'image/jpeg'});
       if(error)throw error;t.shots.push(path);
     }
-    if(e){const {error}=await sb.from('trades').update(toRow(t)).eq('id',id);if(error)throw error;if(removedShots.length)await sb.storage.from('shots').remove(removedShots)}
+    if(e){let upd=toRow(t);for(let tries=0;tries<8;tries++){const {error}=await sb.from('trades').update(upd).eq('id',id);if(!error)break;const next=stripCol([upd],error.message);if(next){upd=next[0];continue}throw error}if(removedShots.length)await sb.storage.from('shots').remove(removedShots)}
     else await insertRows([t]);
     pendingFiles=[];keepShots=[];editId=null;rotLog=null;msg='';if(rl){tab='sim';testSub='rot'}else tab='list';await load();
   }catch(x){o.className='prev l';o.textContent='Could not save: '+errTxt(x);b.disabled=false;b.textContent=e?'Save changes':'Save trade'}
@@ -774,16 +789,21 @@ async function syncOanda(silent){
   if(!acctId||!tok||oandaBusy)return;
   oandaBusy=true;if(!silent)render(1);
   const base=oandaCfg.env==='live'?'https://api-fxtrade.oanda.com':'https://api-fxpractice.oanda.com';
+  const hdrs={'Authorization':'Bearer '+tok,'Content-Type':'application/json'};
   try{
-    const res=await fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=CLOSED&count=100`,{
-      headers:{'Authorization':'Bearer '+tok,'Content-Type':'application/json'}
-    });
-    if(!res.ok){
-      const errBody=await res.text();
-      throw new Error('OANDA HTTP '+res.status+(errBody?': '+errBody.slice(0,120):''));
+    // 1. Fetch closed trades via /trades?state=CLOSED (and check /trades?state=OPEN so we can report open vs closed clearly)
+    const [resClosed,resOpen]=await Promise.all([
+      fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=CLOSED&count=100`,{headers:hdrs}),
+      fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=OPEN`,{headers:hdrs}).catch(()=>null)
+    ]);
+    if(!resClosed.ok){
+      const errBody=await resClosed.text();
+      throw new Error('OANDA HTTP '+resClosed.status+(errBody?': '+errBody.slice(0,140):''));
     }
-    const data=await res.json();
+    const data=await resClosed.json();
     const closed=Array.isArray(data.trades)?data.trades:[];
+    const openData=(resOpen&&resOpen.ok)?await resOpen.json().catch(()=>({})):{};
+    const openCount=Array.isArray(openData.trades)?openData.trades.length:0;
     const parsed=[];
     for(const tr of closed){
       const tOpen=Date.parse(tr.openTime);
@@ -805,8 +825,12 @@ async function syncOanda(silent){
     oandaSaveCfg();
     oandaBusy=false;
     if(!fresh.length){
-      if(!silent){msg='OANDA synced — no new closed trades found.';render()}
-      else if(tab==='list')render(1);
+      if(!silent){
+        msg=openCount>0
+          ?`OANDA connected (${closed.length} closed, ${openCount} still open) — close your open trade in TradingView/OANDA first, then tap Sync OANDA Now.`
+          :`OANDA connected (${closed.length} closed trades on account ${acctId}) — no new closed trades to import.`;
+        render();
+      }else if(tab==='list')render(1);
       return;
     }
     await insertRows(fresh);
@@ -823,7 +847,7 @@ async function syncOanda(silent){
     render();
   }catch(e){
     oandaBusy=false;
-    if(!silent){msg='OANDA sync failed: '+errTxt(e);render()}
+    if(!silent){msg='OANDA sync error: '+errTxt(e);render()}
   }
 }
 
