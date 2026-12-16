@@ -92,6 +92,10 @@ select{width:100%;padding:11px;border:1px solid var(--line);border-radius:12px;b
 .pb{height:8px;border-radius:4px;background:#1b2432;margin:8px 0 4px}.pb i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--gold),var(--cyan))}
 input[type=range]{padding:0;border:0;background:none}.h3{font-size:13px;color:var(--mut);margin:16px 0 0;letter-spacing:.06em;text-transform:uppercase}
 .cfs3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.cfs3[hidden]{display:none}
+.va-group{grid-column:1/3;display:flex;flex-direction:column;gap:6px}
+.va-sub{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:6px;background:#090d13;border:1px solid var(--line);border-radius:14px}
+.va-sub[hidden]{display:none}
+.va-sub .chip{padding:8px 4px;font-size:13px}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .paste-zone{border:1px dashed var(--line);border-radius:12px;padding:12px;text-align:center;color:var(--mut);font-size:13px;margin-top:8px;background:var(--card);cursor:pointer}
 .paste-zone:hover,.paste-zone.drag{border-color:var(--gold);color:var(--gold2)}
@@ -106,8 +110,17 @@ input[type=range]{padding:0;border:0;background:none}.h3{font-size:13px;color:va
 <main id="app"></main>
 <nav><button data-t="dash">Dash</button><button data-t="cal">Calendar</button><button data-t="log">Log</button><button data-t="list">Trades</button><button data-t="news">News</button><button data-t="sim">Test</button></nav>
 <script>
-const VER='v3.6';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
-const allT=()=>trades.concat(rtrades);let rules={asia:false,limit:0};let news={ev:[],at:0,err:''};let editId=null;const VA=['Weekly VA','Prev day VA','Session VA'],CF=['VWAP','High volume node','Low volume node','Fair value gap'],ALLC=VA.concat(CF),isVA=c=>c==='Value area'||VA.includes(c),vaCount=t=>(t.conf||[]).filter(isVA).length,gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';let cf=[];let ready=false,sb=null,user=null;
+const VER='v3.7';let simCfg={wr:50,rr:1,risk:1,start:50000,n:5,tpd:3,days:60,target:3000,dd:2000,intra:0,buffer:2000,minWD:5,minDay:150,cons:0,cap:2000,split:90,win:1,loss:2},simRes=null,simDay=1,rotLog=null,testSub='sim',rtrades=[];
+const allT=()=>trades.concat(rtrades);let rules={asia:false,limit:0};let news={ev:[],at:0,err:''};let editId=null;
+const VA_GROUPS=[
+  {id:'pw',label:'Previous Week',items:['PWVAH','PWPOC','PWVAL']},
+  {id:'on',label:'Overnight',items:['OVAH','OPOC','OVAL']},
+  {id:'pd',label:'Previous Day',items:['PDVAH','PDPOC','PDVAL']}
+];
+const VA=VA_GROUPS.flatMap(g=>g.items),LEGACY_VA=['Value area','Weekly VA','Prev day VA','Session VA'];
+const CF=['VWAP','High volume node','Low volume node','Fair value gap'],ALLC=VA.concat(CF);
+const isVA=c=>VA.includes(c)||LEGACY_VA.includes(c),vaCount=t=>(t.conf||[]).filter(isVA).length,gradeOf=n=>n>=4?'A':n===3?'B':n===2?'C':n===1?'D':'';
+let cf=[];let ready=false,sb=null,user=null;
 const SB_URL='https://pwxdnpgujdbncmctycen.supabase.co',SB_KEY='sb_publishable_7-7txT0RpTnpHiDaE2qLfg_pnskwyhP';const INST=['Gold','Nasdaq','ES'],SESS=['Asia','London','NY'];
 let trades=[],col=null,mode='usd',tab='dash',st={inst:'Gold',dir:'Long',sess:'Asia',res:'win'},msg='',pendingFiles=[],keepShots=[],oandaCfg={id:'',tok:'d906b588623f4916fb688cc86086a2dd-a309031736693bc5df82e4c4ad204cc6',env:'practice',lastSync:0},oandaBusy=false,oandaErr='',oandaAccts=[];
 const $=s=>document.querySelector(s),app=$('#app');
@@ -163,8 +176,8 @@ function extra(x){
   const sa=f=>{const q=a.filter(f).filter(t=>t.stop);return q.length?(q.reduce((s,t)=>s+t.stop,0)/q.length).toFixed(1):'–'};
   const kv=(l,v)=>`<div class="row"><span class="lbl">${l}</span><b>${v}</b></div>`;
   const gr=['A','B','C','D'].map(g=>{const q=a.filter(t=>t.grade===g),s=stats(q);return `<div class="tile"><b style="color:${q.length&&s.wr>=50?'var(--gold2)':'var(--ink)'}">${q.length?s.wr.toFixed(0)+'%':'–'}</b><span>Grade ${g} · ${q.length}</span><span>${q.length?s.ar.toFixed(2)+'R avg':''}</span></div>`}).join('');
-  const vr=VA.map(c=>{const q=a.filter(t=>(t.conf||[]).includes(c)),s=stats(q);return kv(esc(c.replace(' VA','')),q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('')+(a.some(t=>(t.conf||[]).includes('Value area'))?(()=>{const q=a.filter(t=>(t.conf||[]).includes('Value area')),s=stats(q);return kv('Older, not specified',`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`)})():'');
-  const sr=[0,1,2,3].map(n=>{const q=a.filter(t=>vaCount(t)===n),s=stats(q);return kv(n===0?'No value area':n===1?'1 value area':n+' stacked',q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('');
+  const vr=VA.map(c=>{const q=a.filter(t=>(t.conf||[]).includes(c)),s=stats(q);return kv(esc(c),q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('')+LEGACY_VA.filter(c=>a.some(t=>(t.conf||[]).includes(c))).map(c=>{const q=a.filter(t=>(t.conf||[]).includes(c)),s=stats(q);return kv(esc(c),`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`)}).join('');
+  const sr=[0,1,2,3].map(n=>{const q=a.filter(t=>n===3?vaCount(t)>=3:vaCount(t)===n),s=stats(q);return kv(n===0?'No value area':n===1?'1 value area':n===2?'2 stacked':'3+ stacked',q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('');
   const cfr=CF.map(c=>{const q=a.filter(t=>(t.conf||[]).includes(c)),s=stats(q);return kv(esc(c),q.length?`${s.wr.toFixed(0)}% · ${q.length} · ${s.ar.toFixed(2)}R`:'–')}).join('');
   return `<h2>Setup grades</h2><div class="grid4">${gr}</div>
   <h2>Edge &amp; confluences</h2>
@@ -227,7 +240,7 @@ function calv(){
     if(i%7===6){h+=`<div class="dc wk ${cls(ws)}">${wn?short(ws):''}</div>`;ws=0;wn=0}
   }
   const sd=by[selDay]||[];
-  const det=sd.length?`<h2>${selDay}</h2>`+sd.map(t=>`<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${t.pnl>0?'Won ':t.pnl<0?'Lost ':''}${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div><small>${fmtRange(t.ts,t.dur)} · ${esc(t.sess||'')}${t.dur!=null?' · held '+fmtDur(t.dur):''}${t.stop?' · SL '+t.stop+' pips':''}</small>${t.notes?`<div>${esc(t.notes)}</div>`:''}<button class="lnk" data-e="${esc(t.id)}">Edit</button>${shotBtn(t)}</div>`).join(''):'';
+  const det=sd.length?`<h2>${selDay}</h2>`+sd.map(t=>`<div class="card t"><div class="row"><b>${esc(t.inst)} ${esc(t.dir)}${t.grade?' · '+esc(t.grade):''}</b><b class="${cls(t.pnl)}">${t.pnl>0?'Won ':t.pnl<0?'Lost ':''}${money(t.pnl)}${t.r!=null?' · '+t.r.toFixed(2)+'R':''}</b></div><small>${fmtRange(t.ts,t.dur)} · ${esc(t.sess||'')}${t.dur!=null?' · held '+fmtDur(t.dur):''}${t.stop?' · SL '+t.stop+' pips':''}${t.risk?' · risk $'+t.risk:''}</small>${t.notes?`<div>${esc(t.notes)}</div>`:''}<button class="lnk" data-e="${esc(t.id)}">Edit</button>${shotBtn(t)}</div>`).join(''):'';
   return `<h1>Calendar</h1>
   <div class="hero ${cls(s.tot)}" style="font-size:46px">${fmt(s.tot)}</div>
   <p class="sub">${new Date(y,m,1).toLocaleDateString([],{month:'long',year:'numeric'})} · ${mt.length} trades</p>
@@ -463,7 +476,13 @@ function simv(){
   <button class="btn" data-sim="one">Run once, day by day</button><button class="btn ghost" data-sim="mc">Run 500 times and compare</button><button class="btn ghost" data-sim="fill">Fill win rate and reward from my journal</button>
   ${simOut()}`;
 }
-function updVA(){const n=cf.filter(isVA).length,b=document.getElementById('vabtn');if(b){b.classList.toggle('on',n>0);b.textContent='Value area'+(n?' ×'+n:'')+' ▾'}}
+function updVA(){
+  VA_GROUPS.forEach(g=>{
+    const cnt=g.items.filter(x=>cf.includes(x)).length;
+    const b=document.getElementById('vabtn-'+g.id);
+    if(b){b.classList.toggle('on',cnt>0);b.textContent=g.label+(cnt?' ×'+cnt:'')+' ▾'}
+  });
+}
 function logv(){
   const e=editId?allT().find(x=>x.id===editId):null,rl=e?e.acct:rotLog;
   cf=e?(e.conf||[]).slice():[];
@@ -472,17 +491,26 @@ function logv(){
   const lt=x=>new Date(x-new Date(x).getTimezoneOffset()*6e4).toISOString().slice(0,16),g0=gradeOf(cf.length),w0=(e||rl)?'':warnFor(st.sess);
   const ch=(k,arr)=>`<div class="seg" data-k="${k}">${arr.map(v=>`<button type="button" class="chip ${st[k]===v?'on':''}" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div>`;
   const now=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
+  const vaHtml=VA_GROUPS.map(g=>{
+    const cnt=g.items.filter(x=>cf.includes(x)).length;
+    return `<div class="va-group">
+      <button type="button" class="chip ${cnt?'on':''}" id="vabtn-${g.id}" data-vag="${g.id}">${esc(g.label)}${cnt?' ×'+cnt:''} ▾</button>
+      <div class="va-sub" id="vapanel-${g.id}" ${cnt?'':'hidden'}>
+        ${g.items.map(c=>`<button type="button" class="chip ${cf.includes(c)?'on':''}" data-cf="${esc(c)}">${esc(c)}</button>`).join('')}
+      </div>
+    </div>`;
+  }).join('');
   return `<h1>${e?'Edit trade':rl?'Log rotation trade':'Log a trade'}</h1>${rl?`<label>Account</label><select id="acct">${Array.from({length:simCfg.n},(_,i)=>`<option value="${i+1}" ${i+1===rl?'selected':''}>Account ${i+1}</option>`).join('')}</select>`:''}
   <div class="note" id="warn" ${w0?'':'hidden'}>${esc(w0||'')}</div>
   <label>Instrument</label>${ch('inst',INST)}<input id="other" placeholder="Other instrument (optional)" value="${e&&!INST.includes(e.inst)?esc(e.inst):''}">
   <label>Direction</label>${ch('dir',['Long','Short'])}
   <label>Session</label>${ch('sess',SESS)}
-  <label>Confluences</label><div class="cfs"><button type="button" class="chip ${cf.some(isVA)?'on':''}" id="vabtn" data-va="1" style="grid-column:1/3">Value area${cf.filter(isVA).length?' ×'+cf.filter(isVA).length:''} ▾</button><div class="cfs3" id="vapanel" style="grid-column:1/3" ${cf.some(isVA)?'':'hidden'}>${VA.map(c=>`<button type="button" class="chip ${cf.includes(c)?'on':''}" data-cf="${esc(c)}">${esc(c.replace(' VA',''))}</button>`).join('')}</div>${CF.map(c=>`<button type="button" class="chip ${cf.includes(c)?'on':''}" data-cf="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="prev" id="gr">${g0?'Grade '+g0+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}</div>
+  <label>Confluences</label><div class="cfs">${vaHtml}${CF.map(c=>`<button type="button" class="chip ${cf.includes(c)?'on':''}" data-cf="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="prev" id="gr">${g0?'Grade '+g0+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}</div>
   <div class="two"><div><label>Entry time</label><input id="ts" type="datetime-local" value="${e?lt(e.ts):now}"></div>
   <div><label>Close time (auto-calculates duration)</label><input id="cts" type="datetime-local" value="${e&&e.dur!=null?lt(e.ts+e.dur*6e4):''}"></div></div>
   <div class="two"><div><label>Trade duration (minutes)</label><input id="dur" type="number" inputmode="decimal" min="0" value="${e&&e.dur!=null?e.dur:''}"></div>
   <div><label>Stop loss (pips / ticks)</label><input id="stop" type="number" inputmode="decimal" min="0" step="any" value="${e&&e.stop?e.stop:''}"></div></div>
-  <div class="two"><div><label>Risk ($)</label><input id="risk" type="number" inputmode="decimal" min="0" value="${e&&e.risk?e.risk:''}"></div>
+  <div class="two"><div><label>Risk ($)</label><input id="risk" type="number" inputmode="decimal" min="0" step="any" value="${e&&e.risk?e.risk:''}"></div>
   <div><label>Result: Win or Loss</label><div class="seg" data-k="res" style="margin:0"><button type="button" class="chip ${st.res==='win'?'on':''}" data-v="win">Win</button><button type="button" class="chip neg ${st.res==='loss'?'on':''}" data-v="loss">Loss</button></div></div></div>
   <label>Amount won or lost ($)</label><input id="pnl" type="number" inputmode="decimal" step="any" value="${e?Math.abs(e.pnl):''}">
   <div class="prev" id="prev"></div>
@@ -495,7 +523,7 @@ function logv(){
 }
 function mkDemo(){
   let z=20261129;const R=()=>(z=(z*1664525+1013904223)%4294967296)/4294967296,pick=a=>a[Math.floor(R()*a.length)];
-  const N=['Clean rejection at VAL','POC retest, held','Chased the entry','Broke out of HVN','Took profit early','Stopped at LVN','Followed the plan','Late entry, no edge'],out=[],now=Date.now();
+  const N=['Clean rejection at OVAL','PWPOC retest, held','Chased the entry','Broke out of HVN','Took profit early','Stopped at PDVAL','Followed the plan','Late entry, no edge'],out=[],now=Date.now();
   for(let i=0;i<100;i++){
     const k=1+Math.floor(R()*4),cf=ALLC.slice().sort(()=>R()-.5).slice(0,k),risk=pick([100,150,200,250,300]),win=R()<.38+.08*k,r=win?+(1+R()*2.2).toFixed(2):(R()<.8?-1:-+(.4+R()*.5).toFixed(2));
     const d=new Date(now-(100-i)*864e5*.97);d.setHours(pick([2,3,9,10,15,16,22]),Math.floor(R()*60),0,0);
@@ -528,7 +556,7 @@ function tvImportBox(){
       <select id="oanda_env"><option value="practice" ${oandaCfg.env!=='live'?'selected':''}>Practice (Demo)</option><option value="live" ${oandaCfg.env==='live'?'selected':''}>Live</option></select>
       <button class="btn" id="oanda_connect" style="margin-top:0;padding:11px">Connect &amp; Sync</button>
     </div>
-    <button class="btn ghost" id="oanda_detect" style="margin-top:8px;padding:10px" ${oandaBusy?'disabled':''}>Find My OANDA Accounts</button>${acctChips}`:`<p class="lbl" style="margin:6px 0 10px">Connected to <b>${esc(oandaCfg.id)}</b> (${oandaCfg.env==='live'?'Live':'Practice'}). Closed trades pull in automatically with entry/close times, duration, stop loss in pips &amp; P&amp;L.</p>
+    <button class="btn ghost" id="oanda_detect" style="margin-top:8px;padding:10px" ${oandaBusy?'disabled':''}>Find My OANDA Accounts</button>${acctChips}`:`<p class="lbl" style="margin:6px 0 10px">Connected to <b>${esc(oandaCfg.id)}</b> (${oandaCfg.env==='live'?'Live':'Practice'}). Closed trades pull in automatically with SL pips, calculated risk ($), R-multiple, entry/close times &amp; P&amp;L.</p>
     <div class="two">
       <button class="btn" id="oanda_sync" style="margin-top:0;padding:11px" ${oandaBusy?'disabled':''}>${oandaBusy?'Syncing…':'Sync OANDA Now'}</button>
       <button class="btn ghost" id="oanda_edit" style="margin-top:0;padding:11px">Account Settings</button>
@@ -563,11 +591,17 @@ function render(keep){
 }
 const sgn=()=>{const x=parseFloat($('#pnl').value);return isNaN(x)?NaN:(x<0?x:(st.res==='loss'?-x:x))};
 function prev(){
-  const p=sgn(),r=parseFloat($('#risk').value),dur=parseFloat($('#dur').value),o=$('#prev');
-  if(isNaN(p)){o.textContent='';return}
+  const p=sgn(),r=parseFloat($('#risk').value),stp=parseFloat($('#stop').value),dur=parseFloat($('#dur').value),o=$('#prev');
+  if(isNaN(p)){
+    if(r>0&&stp>0){o.className='prev';o.textContent=`Planned risk: $${r.toFixed(2)} across ${stp} pips ($${(r/stp).toFixed(2)}/pip)`}
+    else o.textContent='';
+    return;
+  }
   o.className='prev '+cls(p);
   const amt=p>0?'Won +$'+p.toFixed(2):p<0?'Lost -$'+Math.abs(p).toFixed(2):'Break even $0.00';
-  o.textContent=amt+(r>0?' · '+(p/r).toFixed(2)+'R':'')+(dur>=0&&!isNaN(dur)?' · '+fmtDur(dur):'');
+  const rTxt=r>0?' · '+(p/r).toFixed(2)+'R':(p<0?' · -1.00R (no risk entered)':'');
+  const pipTxt=(r>0&&stp>0)?' · $'+(r/stp).toFixed(2)+'/pip':'';
+  o.textContent=amt+rTxt+pipTxt+(dur>=0&&!isNaN(dur)?' · '+fmtDur(dur):'');
 }
 const toRow=t=>({id:t.id||uid(),ts:t.ts,inst:t.inst,dir:t.dir,sess:t.sess||null,pnl:t.pnl,risk:t.risk??null,stop:t.stop??null,r:t.r??null,dur:t.dur??null,notes:((t.notes||'')+(t.shot&&!t.shots?' '+t.shot:'')).trim(),shots:t.shots||[],acct:t.acct??null,conf:t.conf||[],grade:t.grade||null,demo:!!t.demo});
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'t'+Date.now()+Math.random().toString(36).slice(2);
@@ -616,10 +650,12 @@ function shrink(f){return new Promise((res,rej)=>{const i=new Image(),u=URL.crea
 async function save(){
   const p=sgn(),o=$('#prev'),e=editId?allT().find(x=>x.id===editId):null,rl=e?e.acct:rotLog;
   if(isNaN(p)){o.className='prev l';o.textContent='Enter the result in dollars before saving.';return}
-  const r=parseFloat($('#risk').value),dur=parseFloat($('#dur').value),ts=new Date($('#ts').value).getTime()||Date.now(),id=e?e.id:uid();
+  let r=parseFloat($('#risk').value);
+  if((isNaN(r)||r<=0)&&p<0)r=+Math.abs(p).toFixed(2);
+  const dur=parseFloat($('#dur').value),ts=new Date($('#ts').value).getTime()||Date.now(),id=e?e.id:uid();
   const t={id,ts,inst:$('#other').value.trim()||st.inst,dir:st.dir,sess:st.sess,pnl:p,notes:$('#notes').value.trim(),shots:e?keepShots.slice():[],conf:cf.slice(),grade:gradeOf(cf.length)||null,demo:e?!!e.demo:false};
   if(rl)t.acct=parseInt($('#acct').value)||rl;
-  if(r>0){t.risk=r;t.r=p/r}
+  if(r>0){t.risk=+r.toFixed(2);t.r=+(p/r).toFixed(3)}
   if(!isNaN(dur))t.dur=dur;
   const stp=parseFloat($('#stop').value);if(stp>0)t.stop=stp;
   const b=$('#save');b.disabled=true;b.textContent='Saving…';
@@ -735,6 +771,7 @@ function toPips(sym,dist){
   else if(/JPY/.test(u))pipSize=0.01;
   return +(dist/pipSize).toFixed(1);
 }
+const multFor=s=>{const u=String(s||'').toUpperCase();if(/MGC/.test(u))return 10;if(/^GC/.test(u))return 100;if(/MNQ/.test(u))return 2;if(/^NQ/.test(u))return 20;if(/MES/.test(u))return 5;if(/^ES/.test(u))return 50;if(/MYM/.test(u))return 0.5;if(/^YM/.test(u))return 5;if(/M2K/.test(u))return 5;if(/^RTY/.test(u))return 50;return 1};
 const numClean=v=>{if(v==null||v==='')return NaN;const n=parseFloat(String(v).replace(/[$,+\s]/g,'').replace(/^\((.+)\)$/,'-$1'));return isNaN(n)?NaN:n};
 function parseTvTime(v){
   if(!v)return NaN;
@@ -777,8 +814,13 @@ function parseTradingViewCsv(text){
       const inst=mapTvInst(symRaw);
       const openP=iOpenP>=0?numClean(row[iOpenP]):NaN;
       const slP=iSl>=0?numClean(row[iSl]):NaN;
-      const stop=(!isNaN(openP)&&!isNaN(slP)&&slP>0)?toPips(symRaw,Math.abs(openP-slP)):null;
-      out.push({ts,inst,dir,sess:sessOf(ts),pnl,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
+      const qty=Math.abs(numClean(iQty>=0?row[iQty]:1))||1;
+      const slDist=(!isNaN(openP)&&!isNaN(slP)&&slP>0)?Math.abs(openP-slP):NaN;
+      const stop=!isNaN(slDist)?toPips(symRaw,slDist):null;
+      let risk=!isNaN(slDist)?+(slDist*qty*multFor(symRaw)).toFixed(2):null;
+      if((!risk||risk<=0)&&pnl<0)risk=+Math.abs(pnl).toFixed(2);
+      const rMult=(risk&&risk>0)?+(pnl/risk).toFixed(3):null;
+      out.push({ts,inst,dir,sess:sessOf(ts),pnl,risk,r:rMult,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
     }
     return out;
   }
@@ -803,7 +845,6 @@ function parseTradingViewCsv(text){
     fills.push({sym,side,qty,price,slPrice,ts});
   }
   fills.sort((a,b)=>a.ts-b.ts);
-  const multFor=s=>{const u=s.toUpperCase();if(/MGC/.test(u))return 10;if(/^GC/.test(u))return 100;if(/MNQ/.test(u))return 2;if(/^NQ/.test(u))return 20;if(/MES/.test(u))return 5;if(/^ES/.test(u))return 50;if(/MYM/.test(u))return 0.5;if(/^YM/.test(u))return 5;if(/M2K/.test(u))return 5;if(/^RTY/.test(u))return 50;return 1};
   const openQ={};
   for(const f of fills){
     const q=(openQ[f.sym]=openQ[f.sym]||[]);
@@ -819,7 +860,10 @@ function parseTradingViewCsv(text){
         if(cand)slDist=Math.abs(o.price-cand.price);
       }
       const stop=!isNaN(slDist)?toPips(f.sym,slDist):null;
-      out.push({ts:o.ts,inst:mapTvInst(f.sym),dir:o.side==='buy'?'Long':'Short',sess:sessOf(o.ts),pnl,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
+      let risk=!isNaN(slDist)?+(slDist*m*mult).toFixed(2):null;
+      if((!risk||risk<=0)&&pnl<0)risk=+Math.abs(pnl).toFixed(2);
+      const rMult=(risk&&risk>0)?+(pnl/risk).toFixed(3):null;
+      out.push({ts:o.ts,inst:mapTvInst(f.sym),dir:o.side==='buy'?'Long':'Short',sess:sessOf(o.ts),pnl,risk,r:rMult,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
       o.qty-=m;rem-=m;if(o.qty<=1e-9)q.shift();
     }
     if(rem>1e-9)q.push({side:f.side,qty:rem,price:f.price,slPrice:f.slPrice,ts:f.ts});
@@ -838,6 +882,24 @@ function oandaUuid(acctId,tradeId){
   const a=String(acctId||'').replace(/\D/g,'').padStart(12,'0').slice(-12);
   const t=String(tradeId||'').replace(/\D/g,'').padStart(12,'0').slice(-12);
   return `${a.slice(0,8)}-${a.slice(8,12)}-4000-8000-${t}`;
+}
+function oandaQuoteToAcctRate(instrument,acctCurr,pricesList){
+  const parts=String(instrument||'').toUpperCase().split('_');
+  const quote=parts[1]||acctCurr;
+  if(!quote||quote===acctCurr)return 1;
+  const direct=pricesList.find(p=>p.instrument===`${quote}_${acctCurr}`);
+  if(direct){
+    const bid=parseFloat(direct.closeoutBid||direct.bids?.[0]?.price||'0');
+    const ask=parseFloat(direct.closeoutAsk||direct.asks?.[0]?.price||'0');
+    if(bid>0&&ask>0)return(bid+ask)/2;
+  }
+  const inv=pricesList.find(p=>p.instrument===`${acctCurr}_${quote}`);
+  if(inv){
+    const bid=parseFloat(inv.closeoutBid||inv.bids?.[0]?.price||'0');
+    const ask=parseFloat(inv.closeoutAsk||inv.asks?.[0]?.price||'0');
+    if(bid>0&&ask>0)return 1/((bid+ask)/2);
+  }
+  return 1;
 }
 async function detectOandaAccounts(autoSelect){
   const tok=(oandaCfg.tok||'').trim();
@@ -889,9 +951,11 @@ async function syncOanda(silent){
   const base=oandaCfg.env==='live'?'https://api-fxtrade.oanda.com':'https://api-fxpractice.oanda.com';
   const hdrs={'Authorization':'Bearer '+tok,'Content-Type':'application/json'};
   try{
-    const [resClosed,resOpen]=await Promise.all([
+    const [resClosed,resOpen,resOrders,resAcct]=await Promise.all([
       fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=CLOSED&count=100`,{headers:hdrs}),
-      fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=OPEN`,{headers:hdrs}).catch(()=>null)
+      fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/trades?state=OPEN`,{headers:hdrs}).catch(()=>null),
+      fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/orders?state=ALL&count=500`,{headers:hdrs}).catch(()=>null),
+      fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}`,{headers:hdrs}).catch(()=>null)
     ]);
     if(!resClosed.ok){
       const errBody=await resClosed.text();
@@ -907,32 +971,94 @@ async function syncOanda(silent){
     const closed=Array.isArray(data.trades)?data.trades:[];
     const openData=(resOpen&&resOpen.ok)?await resOpen.json().catch(()=>({})):{};
     const openCount=Array.isArray(openData.trades)?openData.trades.length:0;
+
+    // Build SL order lookup map (handles closed trades where OANDA moves SL to stopLossOrderID)
+    const ordersData=(resOrders&&resOrders.ok)?await resOrders.json().catch(()=>({})):{};
+    const ordersList=Array.isArray(ordersData.orders)?ordersData.orders:[];
+    const slByOrderId={},slByTradeId={};
+    for(const ord of ordersList){
+      if(ord.type==='STOP_LOSS'&&ord.price){
+        const px=parseFloat(ord.price);
+        if(px>0){
+          if(ord.id)slByOrderId[String(ord.id)]=px;
+          if(ord.tradeID)slByTradeId[String(ord.tradeID)]=px;
+        }
+      }
+    }
+
+    // Fetch FX conversion rates so Risk ($) is exact in your account's currency (e.g. AUD or USD)
+    const acctData=(resAcct&&resAcct.ok)?await resAcct.json().catch(()=>({})):{};
+    const acctCurr=(acctData.account&&acctData.account.currency)||'USD';
+    const quoteCurrs=[...new Set(closed.map(tr=>String(tr.instrument||'').split('_')[1]).filter(q=>q&&q!==acctCurr))];
+    const ratePairs=quoteCurrs.flatMap(q=>[`${q}_${acctCurr}`,`${acctCurr}_${q}`]).join(',');
+    let pricesList=[];
+    if(ratePairs){
+      const resPx=await fetch(`${base}/v3/accounts/${encodeURIComponent(acctId)}/pricing?instruments=${encodeURIComponent(ratePairs)}`,{headers:hdrs}).catch(()=>null);
+      if(resPx&&resPx.ok){const pxJson=await resPx.json().catch(()=>({}));pricesList=Array.isArray(pxJson.prices)?pxJson.prices:[]}
+    }
+
     const parsed=[];
     for(const tr of closed){
       const tOpen=Date.parse(tr.openTime);
       const tClose=Date.parse(tr.closeTime);
       if(isNaN(tOpen))continue;
-      const units=parseFloat(tr.initialUnits||tr.currentUnits||'0');
-      const dir=units<0?'Short':'Long';
+      const unitsRaw=parseFloat(tr.initialUnits||tr.currentUnits||'0');
+      const unitsAbs=Math.abs(unitsRaw);
+      const dir=unitsRaw<0?'Short':'Long';
       const inst=mapOandaInst(tr.instrument);
       const pnl=+(parseFloat(tr.realizedPL||'0')).toFixed(2);
       const dur=(!isNaN(tClose)&&tClose>=tOpen)?Math.round((tClose-tOpen)/6e4):null;
       const openP=parseFloat(tr.price||'NaN');
-      const slP=tr.stopLossOrder&&tr.stopLossOrder.price?parseFloat(tr.stopLossOrder.price):NaN;
-      const stop=(!isNaN(openP)&&!isNaN(slP)&&slP>0)?toPips(tr.instrument,Math.abs(openP-slP)):null;
+
+      // Resolve SL price from stopLossOrder, stopLossOrderID, or tradeID order history
+      let slP=tr.stopLossOrder&&tr.stopLossOrder.price?parseFloat(tr.stopLossOrder.price):NaN;
+      if((isNaN(slP)||slP<=0)&&tr.stopLossOrderID&&slByOrderId[String(tr.stopLossOrderID)])slP=slByOrderId[String(tr.stopLossOrderID)];
+      if((isNaN(slP)||slP<=0)&&tr.id&&slByTradeId[String(tr.id)])slP=slByTradeId[String(tr.id)];
+
+      const slDist=(!isNaN(openP)&&!isNaN(slP)&&slP>0)?Math.abs(openP-slP):NaN;
+      const stop=!isNaN(slDist)?toPips(tr.instrument,slDist):null;
+
+      // Calculate exact $ risk from units * SL distance * currency conversion rate
+      let risk=null;
+      if(!isNaN(slDist)&&slDist>0&&unitsAbs>0){
+        const conv=oandaQuoteToAcctRate(tr.instrument,acctCurr,pricesList);
+        risk=+(unitsAbs*slDist*conv).toFixed(2);
+      }else if(pnl<0){
+        // Fallback: if closed at a loss with no SL order recorded, treat the loss as 1R risk
+        risk=+Math.abs(pnl).toFixed(2);
+      }
+      const rMult=(risk&&risk>0)?+(pnl/risk).toFixed(3):null;
+
       const detId=oandaUuid(acctId,tr.id);
-      parsed.push({id:detId,oandaId:String(tr.id),ts:tOpen,inst,dir,sess:sessOf(tOpen),pnl,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
+      parsed.push({id:detId,oandaId:String(tr.id),ts:tOpen,inst,dir,sess:sessOf(tOpen),pnl,risk,r:rMult,dur,stop,notes:'',shots:[],conf:[],grade:null,demo:false});
     }
+
+    // Backfill risk & R on any previously synced trades that were missing risk
+    let backfilled=0;
+    for(const cand of parsed){
+      const existing=trades.find(ex=>ex.id===cand.id);
+      if(existing&&(existing.risk==null||existing.r==null)&&(cand.risk!=null||cand.stop!=null)){
+        const upd={};
+        if(existing.risk==null&&cand.risk!=null){upd.risk=cand.risk;upd.r=+(existing.pnl/cand.risk).toFixed(3)}
+        if(existing.stop==null&&cand.stop!=null)upd.stop=cand.stop;
+        if(Object.keys(upd).length){
+          await sb.from('trades').update(upd).eq('id',existing.id).catch(()=>{});
+          backfilled++;
+        }
+      }
+    }
+
     const isDup=cand=>trades.some(ex=>ex.id===cand.id||(Math.abs(ex.ts-cand.ts)<=120000&&ex.inst===cand.inst&&ex.dir===cand.dir&&Math.abs(ex.pnl-cand.pnl)<0.05));
     const fresh=parsed.filter(c=>!isDup(c));
     oandaCfg.lastSync=Date.now();
     oandaSaveCfg();
     oandaBusy=false;
     if(!fresh.length){
+      if(backfilled>0)await load();
       if(!silent){
         msg=openCount>0
-          ?`OANDA connected (${closed.length} closed, ${openCount} still open) — close your open trade first, then tap Sync OANDA Now.`
-          :`OANDA connected (${closed.length} closed trades on ${acctId}) — no new closed trades to import.`;
+          ?`OANDA connected (${closed.length} closed, ${openCount} still open${backfilled?', updated risk on '+backfilled+' existing':''}) — close your open trade first, then tap Sync OANDA Now.`
+          :`OANDA connected (${closed.length} closed trades on ${acctId}${backfilled?', updated risk & R on '+backfilled+' existing':''}) — no new closed trades to import.`;
         render();
       }else if(tab==='list')render(1);
       return;
@@ -946,7 +1072,7 @@ async function syncOanda(silent){
     keepShots=found&&found.shots?found.shots.slice():[];
     pendingFiles=[];
     tab='log';
-    msg='Synced '+fresh.length+' new OANDA trade'+(fresh.length>1?'s':'')+'! Add your confluences, notes & chart screenshot below:';
+    msg='Synced '+fresh.length+' new OANDA trade'+(fresh.length>1?'s':'')+' with calculated risk & R! Add your confluences, notes & chart screenshot below:';
     render();
   }catch(e){
     oandaBusy=false;
@@ -984,8 +1110,8 @@ document.addEventListener('click',e=>{
   else if(b.dataset.c!==undefined){const n=+b.dataset.c;if(n===0){const d=new Date();cal={y:d.getFullYear(),m:d.getMonth()}}else{const d=new Date(cal.y,cal.m+n,1);cal={y:d.getFullYear(),m:d.getMonth()}}selDay='';render(1)}
   else if(b.dataset.d){selDay=selDay===b.dataset.d?'':b.dataset.d;render(1)}
   else if(b.dataset.v){const k=b.parentElement.dataset.k;st[k]=b.dataset.v;b.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c===b));if(k==='inst')$('#other').value='';if(k==='res')prev();if(k==='sess')showWarn()}
-  else if(b.dataset.va){const p=document.getElementById('vapanel');if(p)p.hidden=!p.hidden}
-  else if(b.dataset.cf){const c=b.dataset.cf,i=cf.indexOf(c);if(i<0)cf.push(c);else cf.splice(i,1);if(VA.includes(c)&&cf.includes('Value area'))cf.splice(cf.indexOf('Value area'),1);b.classList.toggle('on');updVA();const g=gradeOf(cf.length);$('#gr').textContent=g?'Grade '+g+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}
+  else if(b.dataset.vag){const p=document.getElementById('vapanel-'+b.dataset.vag);if(p)p.hidden=!p.hidden}
+  else if(b.dataset.cf){const c=b.dataset.cf,i=cf.indexOf(c);if(i<0)cf.push(c);else cf.splice(i,1);b.classList.toggle('on');updVA();const g=gradeOf(cf.length);$('#gr').textContent=g?'Grade '+g+' · '+cf.length+' confluence'+(cf.length>1?'s':''):'No grade yet'}
   else if(b.dataset.e){editId=b.dataset.e;const found=allT().find(x=>x.id===editId);keepShots=found&&found.shots?found.shots.slice():[];pendingFiles=[];tab='log';msg='';render()}
   else if(b.dataset.rmkeep!==undefined){keepShots.splice(+b.dataset.rmkeep,1);renderShotPreviews()}
   else if(b.dataset.rmpend!==undefined){pendingFiles.splice(+b.dataset.rmpend,1);renderShotPreviews()}
@@ -1052,7 +1178,7 @@ document.addEventListener('input',e=>{if(e.target.id==='sday'){simDay=+e.target.
     if(!isNaN(ms)&&!isNaN(d)&&d>=0){const c=new Date(ms+d*6e4);$('#cts').value=new Date(c-c.getTimezoneOffset()*6e4).toISOString().slice(0,16)}
     prev();
   }
-  if(e.target.id==='pnl'||e.target.id==='risk')prev()});
+  if(e.target.id==='pnl'||e.target.id==='risk'||e.target.id==='stop')prev()});
 render();
 oandaInit();newsInit();rulesInit();simInit();render();init();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
