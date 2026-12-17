@@ -1042,7 +1042,7 @@ async function syncOanda(silent){
         if(existing.risk==null&&cand.risk!=null){upd.risk=cand.risk;upd.r=+(existing.pnl/cand.risk).toFixed(3)}
         if(existing.stop==null&&cand.stop!=null)upd.stop=cand.stop;
         if(Object.keys(upd).length){
-          await sb.from('trades').update(upd).eq('id',existing.id).catch(()=>{});
+          try{await sb.from('trades').update(upd).eq('id',existing.id)}catch(e){}
           backfilled++;
         }
       }
